@@ -17,13 +17,19 @@
 .gen-actions .button{width:auto;padding:9px 18px;font-size:11px}
 @media(max-width:640px){.gen-grid{grid-template-columns:1fr 1fr}.gen-grid .field:last-child{grid-column:1/-1}}
 /* ── 项目数据弹窗 ── */
-#dataDialog{display:flex;flex-direction:column;max-width:980px;width:calc(100% - 40px);max-height:calc(100vh - 40px);padding:0;overflow:hidden;border-radius:16px}
+#dataDialog{display:flex;flex-direction:column;width:min(980px,calc(100vw - 40px));height:min(640px,calc(100vh - 40px));padding:0;overflow:hidden;border-radius:16px}
 #dataDialog:not([open]){display:none}
 #dataDialog .dialog-head{padding:22px 24px 0}
 .data-tabs{margin:14px 24px 0;align-self:flex-start}
+.data-tabs button{min-width:88px;justify-content:center}
 .data-body{flex:1 1 auto;min-height:0;padding:0 24px;display:flex;flex-direction:column}
 .data-pane{flex:1 1 auto;min-height:0;overflow:auto;padding:12px 0 4px}
 .data-pane[hidden]{display:none}
+#dataGraphPane{display:flex;flex-direction:column}
+#dataGraphPane .dag-wrap{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+#dataGraphPane .dag-legend{flex:0 0 auto}
+#dataGraphPane .dag-canvas{flex:1 1 auto;min-height:0;display:flex;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fcfefd}
+#dataGraphPane .dag-svg{flex:0 0 auto;margin:auto;border:0;background:transparent}
 #dataRawPane{display:flex;flex-direction:column}
 #dataRawPane textarea{flex:1;min-height:260px;height:auto;resize:none;font-family:Consolas,"Cascadia Mono",monospace;font-size:11px;line-height:1.6}
 .data-status{margin:8px 0 0;font-size:10px;line-height:1.7}
@@ -46,7 +52,7 @@
 .res-summary>div{border:1px solid var(--line);border-radius:9px;background:#fbfdfb;padding:9px 12px;display:flex;flex-direction:column;gap:2px}
 .res-summary span{font-size:9px;color:#8fa396}
 .res-summary b{font-size:16px;color:#264c3b;font-weight:600}
-.res-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.res-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
 .res-card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fff}
 .res-card h3{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;color:#2f4c3f;margin:0 0 8px;font-weight:600}
 .res-card h3 em{font-style:normal;font-size:9px;color:#8fa396;font-weight:400}
@@ -55,9 +61,10 @@
 .res-bar{height:6px;border-radius:3px;background:#eef3ef;overflow:hidden;margin:9px 0 5px}
 .res-bar i{display:block;height:100%;background:linear-gradient(90deg,#8fc0a5,#4b9e7e)}
 .res-hint{font-size:9px;color:#9aab9e;line-height:1.6}
-@media(max-width:760px){.res-summary{grid-template-columns:1fr 1fr}#dataDialog .dialog-sub{display:none}}
+@media(max-width:520px){.res-summary{grid-template-columns:1fr 1fr}#dataDialog .dialog-sub{display:none}}
+.pane-note{font-size:10px;color:#8fa396;line-height:1.6;margin:0 0 10px;min-height:16px}
 /* ── 使用说明弹窗 ── */
-#helpDialog{display:flex;flex-direction:column;max-width:880px;width:calc(100% - 40px);max-height:calc(100vh - 40px);padding:0;overflow:hidden;border-radius:16px}
+#helpDialog{display:flex;flex-direction:column;width:min(880px,calc(100vw - 40px));height:min(600px,calc(100vh - 40px));padding:0;overflow:hidden;border-radius:16px}
 #helpDialog:not([open]){display:none}
 #helpDialog .dialog-head{padding:22px 24px 0}
 .help-tabs{margin:14px 24px 0;align-self:flex-start}
