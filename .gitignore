@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+history.json
+rcpsp/db/*.db
+rcpsp/db/*.db-wal
+rcpsp/db/*.db-shm
+rcpsp/db/config.local.json
+archive/legacy-sqlite/*.db

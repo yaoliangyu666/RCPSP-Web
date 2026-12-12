@@ -1,0 +1,1 @@
+"""Pure-Python RCPSP solver engine — replaces Qt/C++ dependency."""

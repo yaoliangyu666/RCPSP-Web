@@ -1,0 +1,23 @@
+[project]
+name = "rcpsp-web"
+version = "2.0.0"
+description = "Resource-constrained project scheduling workbench with a pure-Python engine"
+requires-python = ">=3.10"
+# 与 requirements.txt 保持同步；一键安装脚本仍用 requirements.txt（可直接看到安装内容）。
+dependencies = [
+    "SQLAlchemy>=2.0,<3",
+    "PyMySQL[rsa]>=1.1",
+    "ortools>=9.15,<10",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+exclude = [".venv", "archive"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+quote-style = "single"

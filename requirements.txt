@@ -1,0 +1,17 @@
+# ── 必需 ──────────────────────────────────────────────────────────────
+# 持久化层（db/ 模块）：默认后端是 MySQL，数据库驱动用纯 Python 的 PyMySQL。
+SQLAlchemy>=2.0,<3
+PyMySQL[rsa]>=1.1
+
+# ── 可选 ──────────────────────────────────────────────────────────────
+# 只有「OR-Tools · CP-SAT」这一个算法需要；其余 15 个算法只用 Python 标准库。
+# 未安装时网页会自动禁用该选项（见 rcpsp/engine/algorithms.py 的导入检测）。
+ortools>=9.15,<10   # 已验证版本：9.15.6755（Python 3.12.1 / win_amd64）
+
+# 安装：双击「安装依赖.cmd」，或
+#   .venv\Scripts\python.exe -m pip install -r requirements.txt
+# 直连 pypi.org 在本机经常超时，.venv\pip.ini 已把默认源指向清华镜像。
+#
+# 数据库连接：db/config.local.json（已 gitignore，含密码）或环境变量 RCPSP_DB_URL，
+# 例如 mysql+pymysql://rcpsp:***@127.0.0.1:3308/rcpsp?charset=utf8mb4
+# 想用 SQLite 跑：python -m rcpsp.server --db rcpsp/db/local.db

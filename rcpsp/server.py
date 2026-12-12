@@ -1,0 +1,369 @@
+"""Local web server. Python 3.10+, standard library only (SQLAlchemy lives in the db layer).
+
+路由分三类：工作台求解（/api/jobs*，兼容旧契约）、测试中心实验（/api/runs*、/api/benchmarks*）、
+数据与实例（/api/validate、/api/check、/api/generate、/api/instances*）。所有任务状态都落在
+MySQL（rcpsp 库）或指定的 SQLite 文件，服务重启后实验记录仍在。
+"""
+import argparse
+import json
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from rcpsp.catalog import catalog, validate_request
+try:
+    from rcpsp.db import repo
+except ImportError:      # 没装 SQLAlchemy 时给出可执行的修复指引，而不是抛栈
+    sys.stderr.write('缺少依赖 SQLAlchemy。请先双击「安装依赖.cmd」，或运行：\n'
+                     '  .venv\\Scripts\\python.exe -m pip install -r requirements.txt\n')
+    raise SystemExit(1)
+from rcpsp.domain import generate, integer, parse_any, validate_result
+from rcpsp import instances as dataset
+from rcpsp.runner import Runner, create_batch_run, create_solve_run, project_for
+
+TERMINAL = ('completed', 'failed', 'cancelled')
+RUNNER: Runner | None = None
+LOCK = threading.RLock()
+STATUS_TEXT = {'optimal': '已证明最优', 'feasible': '可行解', 'heuristic': '启发式'}
+
+
+def qint(query, key, default, low, high):
+    """URL 查询参数一律是字符串，先转 int 再夹到合法区间。"""
+    try:
+        value = int((query.get(key) or [default])[0])
+    except (TypeError, ValueError):
+        value = default
+    return min(max(value, low), high)
+
+
+def job_view(task_id: str):
+    """Rebuild the legacy job payload (with a freshly re-validated schedule) from the database."""
+    task = repo.get_task(task_id)
+    if not task:
+        return None
+    run = repo.get_run(task['run_id'], with_tasks=False)
+    elapsed = task['elapsed']
+    if task['status'] == 'running' and task['started']:
+        elapsed = round(time.time() - task['started'], 2)
+    job = dict(id=task['id'], status=task['status'], algorithm=task['label'], engine='python',
+               elapsed=elapsed or 0, error=task['error'], created=task['created'],
+               started=task['started'], finished=task['finished'], text=task['text'] or '',
+               result=None, project=None)
+    if task['status'] == 'completed' and run:
+        try:
+            project = project_for(run, task)
+            result = validate_result(project, dict(starts=task['starts'], makespan=task['makespan']))
+            result.update(algorithm=task['label'], engine='python', parameters=task['parameters'],
+                          seed=task['seed'], status=task['solver_status'])
+            if task['solver_bound']:
+                result['solver_bound'] = task['solver_bound']
+            job['result'], job['project'] = result, project
+        except Exception as exc:
+            job['status'] = 'failed'
+            job['error'] = f'历史结果复核失败：{exc}'
+    return job
+
+
+def bench_view(run_id: str):
+    run = repo.get_run(run_id)
+    if not run:
+        return None
+    rows = [dict(instance=t['instance'], algorithm=t['algorithm'], label=t['label'], seed=t['seed'],
+                 activities=t['activities'], resources=t['resources'], known_best=t['known_best'],
+                 lower_bound=t['lower_bound'], makespan=t['makespan'], status=t['solver_status'],
+                 gap=t['gap'], elapsed=t['elapsed'], error=t['error']) for t in run['tasks']]
+    return dict(id=run['id'], set=run['dataset'], name=run['name'], algorithms=run['algorithms'],
+                seeds=run['seeds'], names=sorted({r['instance'] for r in rows}), status=run['status'],
+                done=run['done'], total=run['total'], created=run['created'], error=run['error'],
+                rows=rows, summary=repo.run_summary(run['id']))
+
+
+def runs_csv(run_id: str) -> str:
+    view = bench_view(run_id)
+    header = ['实例', '算法', '种子', '活动数', '资源数', '已知最优', '下界', '本次工期', '差距%', '求解状态', '耗时(秒)', '错误']
+    rows = [header]
+    for row in view['rows']:
+        rows.append([row['instance'], row['label'], row['seed'], row['activities'], row['resources'],
+                     row['known_best'], row['lower_bound'], row['makespan'], row['gap'],
+                     STATUS_TEXT.get(row['status'], row['status'] or ''), row['elapsed'], row['error']])
+    return '\ufeff' + '\r\n'.join(','.join('"' + str(c).replace('"', '""') + '"' for c in r) for r in rows) + '\r\n'
+
+
+def history_entry(run: dict, task: dict | None = None):
+    if run['kind'] == 'solve' and task:
+        return dict(type='solve', id=task['id'], run_id=run['id'], created=run['created'],
+                    algorithm=task['label'], instance=task['instance'], name='', makespan=task['makespan'],
+                    status=task['solver_status'], elapsed=task['elapsed'])
+    return dict(type='benchmark', id=run['id'], run_id=run['id'], created=run['created'], set=run['dataset'],
+                name=run['name'], algorithms=run['algorithms'], count=run['total'],
+                done=run['done'], status=run['status'])
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def send(self, value, status=200):
+        raw = json.dumps(value, ensure_ascii=False, allow_nan=False, default=str).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(raw)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def send_csv(self, text, filename):
+        raw = text.encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/csv; charset=utf-8')
+        self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
+        self.send_header('Content-Length', str(len(raw)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def read_body(self):
+        origin = self.headers.get('Origin')
+        if origin and origin != 'http://' + self.headers.get('Host', ''):
+            raise ValueError('不接受跨站请求')
+        if 'application/json' not in self.headers.get('Content-Type', ''):
+            raise ValueError('请使用 application/json 请求')
+        length = int(self.headers.get('Content-Length', '0'))
+        if not 0 < length <= 250_000:
+            raise ValueError('请求为空或超过 250 KB')
+        value = json.loads(self.rfile.read(length).decode('utf-8'))
+        if not isinstance(value, dict):
+            raise ValueError('请求必须是 JSON 对象')
+        return value
+
+    def do_GET(self):
+        try:
+            self.route_get()
+        except (ValueError, TypeError, KeyError, UnicodeError) as exc:
+            self.send(dict(error=str(exc)), 400)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            self.send(dict(error=f'服务内部错误：{type(exc).__name__}: {exc}'), 500)
+
+    def route_get(self):
+        route = urlsplit(self.path).path
+        query = parse_qs(urlsplit(self.path).query)
+        if route == '/api/health':
+            return self.send(dict(ok=True, engine='python', workers=RUNNER.workers if RUNNER else 0,
+                                  db=repo.counts()))
+        if route == '/api/algorithms':
+            return self.send(dict(algorithms=catalog(), engine='python'))
+        if route == '/api/example':
+            return self.send(dict(text=(dataset.ROOT / 'examples' / 'original.txt').read_text(encoding='utf-8-sig')))
+        if route == '/api/psplib-example':
+            return self.send(dict(text=(dataset.ROOT / 'examples' / 'psplib' / 'j301_1.sm').read_text(encoding='utf-8'),
+                                  name='j301_1.sm'))
+        if route == '/api/instances':
+            set_id = (query.get('set') or [''])[0]
+            if set_id:
+                stored = dataset.db_list(set_id, (query.get('q') or [''])[0])
+                if stored:
+                    return self.send(dict(set=set_id, items=stored, source='db'))
+                return self.send(dict(set=set_id, items=dataset.index(set_id), source='disk'))
+            return self.send(dict(sets=dataset.sets(), roots=[str(p) for p in dataset.candidate_roots()],
+                                  stats=repo.instance_stats()))
+        if route == '/api/instance':
+            try:
+                set_id, name = (query.get('set') or [''])[0], (query.get('name') or [''])[0]
+                return self.send(dict(set=set_id, name=name, text=dataset.read(set_id, name)))
+            except ValueError as exc:
+                return self.send(dict(error=str(exc)), 400)
+        if route == '/api/runs':
+            kind = (query.get('kind') or [''])[0] or None
+            return self.send(dict(runs=repo.list_runs(qint(query, 'limit', 50, 1, 200), kind)))
+        if route.startswith('/api/runs/'):
+            parts = route.split('/')
+            run_id = parts[3]
+            run = repo.get_run(run_id)
+            if not run:
+                return self.send(dict(error='实验不存在'), 404)
+            if len(parts) > 4 and parts[4] == 'csv':
+                label = run['dataset'] or run['name'] or run_id[:8]
+                return self.send_csv(runs_csv(run_id), f'rcpsp-run-{label}.csv')
+            run['summary'] = repo.run_summary(run_id)
+            return self.send(run)
+        if route == '/api/benchmarks':
+            return self.send(dict(benchmarks=[bench_view(r['id']) for r in repo.list_runs(20, 'benchmark')]))
+        if route.startswith('/api/benchmarks/'):
+            parts = route.split('/')
+            if len(parts) > 4 and parts[4] == 'csv':
+                if not repo.get_run(parts[3]):
+                    return self.send(dict(error='基准任务不存在'), 404)
+                return self.send_csv(runs_csv(parts[3]), f'rcpsp-benchmark-{parts[3][:8]}.csv')
+            view = bench_view(parts[3])
+            return self.send(view) if view else self.send(dict(error='基准任务不存在'), 404)
+        if route == '/api/history':
+            runs = repo.list_runs(qint(query, 'limit', 60, 1, 200))
+            firsts = repo.solve_tasks([run['id'] for run in runs if run['kind'] == 'solve'])
+            items = [history_entry(run, firsts.get(run['id'])) if run['kind'] == 'solve' else history_entry(run)
+                     for run in runs]
+            return self.send(dict(history=items))
+        if route.startswith('/api/history/'):
+            ident = route.rsplit('/', 1)[-1]
+            task = repo.get_task(ident)
+            if task:
+                view = job_view(ident)
+                return self.send(dict(view, text=view['text'], result=view['result'])) if view else self.send(dict(error='历史记录不存在'), 404)
+            run = repo.get_run(ident)
+            return self.send(run) if run else self.send(dict(error='历史记录不存在'), 404)
+        if route == '/api/jobs':
+            jobs = [dict(id=task['id'], status=task['status'], algorithm=task['label'],
+                         elapsed=task['elapsed'], error=task['error'], makespan=task['makespan'])
+                    for task in repo.recent_solve_tasks(40)]
+            return self.send(dict(jobs=jobs))
+        if route.startswith('/api/jobs/'):
+            job = job_view(route.rsplit('/', 1)[-1])
+            if not job:
+                return self.send(dict(error='任务不存在'), 404)
+            return self.send(job)
+        files = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
+                 '/testcenter.js': ('testcenter.js', 'text/javascript'), '/style.css': ('style.css', 'text/css')}
+        if route not in files:
+            return self.send(dict(error='页面不存在'), 404)
+        name, content_type = files[route]
+        path = dataset.ROOT / 'static' / name
+        raw = path.read_bytes()
+        stat = path.stat()
+        etag = f'W/"{int(stat.st_mtime)}-{len(raw)}"'
+        if self.headers.get('If-None-Match') == etag:
+            self.send_response(304)
+            self.send_header('ETag', etag)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header('Content-Type', content_type + '; charset=utf-8')
+        self.send_header('Content-Length', str(len(raw)))
+        self.send_header('Cache-Control', 'no-cache')
+        self.send_header('ETag', etag)
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_POST(self):
+        try:
+            body = self.read_body()
+            route = urlsplit(self.path).path
+            if route == '/api/validate':
+                return self.send(dict(project=dataset.annotate(parse_any(body.get('text')), body.get('name'))))
+            if route == '/api/check':
+                project = dataset.annotate(parse_any(body.get('text')), body.get('name'))
+                starts = body.get('starts')
+                if not isinstance(starts, list) or len(starts) != project['n']:
+                    raise ValueError('开始时间列表长度与活动数不符')
+                ends = [s + d for s, d in zip(starts, project['durations'])]
+                try:
+                    result = validate_result(project, dict(starts=starts, makespan=max(ends)))
+                except ValueError as exc:
+                    return self.send(dict(ok=False, error=str(exc)))
+                return self.send(dict(ok=True, makespan=result['makespan']))
+            if route == '/api/generate':
+                text = generate(body.get('activities', 20), body.get('resources', 3), body.get('seed', 42))
+                return self.send(dict(text=text, project=parse_any(text)))
+            if route == '/api/jobs':
+                spec, params, seed = validate_request(body)
+                with LOCK:
+                    if dataset.pending() > 300:
+                        return self.send(dict(error='任务队列过长，请等待运行结束'), 429)
+                    run_id, task_id = create_solve_run(body.get('text'), body.get('name', ''), spec['id'],
+                                                       params, seed)
+                return self.send(dict(id=task_id, run_id=run_id), 202)
+            if route.startswith('/api/jobs/') and route.endswith('/cancel'):
+                task_id = route.split('/')[-2]
+                task = repo.get_task(task_id)
+                if not task:
+                    return self.send(dict(error='任务不存在'), 404)
+                if RUNNER and task['status'] == 'running':
+                    RUNNER.kill(task_id)
+                repo.cancel_task(task_id)
+                fresh = repo.get_task(task_id)
+                return self.send(dict(status=fresh['status']))
+            if route == '/api/runs':
+                run_id = create_batch_run(str(body.get('name') or '')[:120], body.get('set'),
+                                          body.get('names') or [], body.get('algorithms') or [],
+                                          body.get('parameters') or {}, body.get('seeds') or [42],
+                                          integer(body.get('timeout', 30), '单例超时', 1, 300),
+                                          integer(body.get('workers', 4), '并发数', 1, 16),
+                                          dataset.MAX_CELLS)
+                return self.send(dict(id=run_id), 202)
+            if route == '/api/benchmarks':
+                run_id = create_batch_run(str(body.get('name') or '')[:120], body.get('set'),
+                                          body.get('names') or [], body.get('algorithms') or ['ortools'],
+                                          body.get('parameters') or {}, [body.get('seed', 42)],
+                                          integer(body.get('timeout', 30), '单例超时', 1, 300),
+                                          RUNNER.workers if RUNNER else 4, dataset.MAX_CELLS)
+                return self.send(dict(id=run_id), 202)
+            if route.startswith('/api/runs/') or route.startswith('/api/benchmarks/'):
+                run_id = route.split('/')[3]
+                if route.endswith('/cancel'):
+                    active = repo.running_task_ids(run_id)
+                    if repo.cancel_run(run_id) is None:
+                        return self.send(dict(error='实验不存在'), 404)
+                    killed = 0
+                    if RUNNER:
+                        for task_id in active:
+                            RUNNER.kill(task_id)
+                            killed += 1
+                    return self.send(dict(status='cancelled', killed=killed))
+                if route.endswith('/delete') or route.endswith('/remove'):
+                    return self.send(dict(deleted=repo.delete_run(run_id)))
+                return self.send(dict(error='接口不存在'), 404)
+            if route == '/api/instances/rescan':
+                from rcpsp.db.migrate import index_instances
+                return self.send(dict(indexed=index_instances(), stats=repo.instance_stats()))
+            return self.send(dict(error='接口不存在'), 404)
+        except (ValueError, TypeError, KeyError, UnicodeError) as exc:
+            return self.send(dict(error=str(exc)), 400)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            return self.send(dict(error=f'服务内部错误：{type(exc).__name__}: {exc}'), 500)
+
+
+def main():
+    global RUNNER
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--open', action='store_true')
+    parser.add_argument('--workers', type=int, default=4, help='同时求解的任务数')
+    parser.add_argument('--db', default=None, help='SQLite 文件路径（可选）')
+    parser.add_argument('--db-url', default=None,
+                        help='数据库连接串，例如 mysql+pymysql://rcpsp:***@127.0.0.1:3306/rcpsp')
+    args = parser.parse_args()
+    try:
+        repo.init(args.db_url or args.db)
+    except Exception as exc:
+        print(f'数据库连接失败：{exc}', file=sys.stderr)
+        print('请确认 MySQL 已启动，且 db/config.local.json（或 --db-url）里的端口/账号/密码正确。'
+              '本机 MySQL 实际端口是 3308。也可先用 SQLite 启动：python -m rcpsp.server --db rcpsp/db/local.db', file=sys.stderr)
+        raise SystemExit(1)
+    repo.reset_orphans()
+    RUNNER = Runner(args.workers)
+    RUNNER.start()
+    server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+    url = f'http://127.0.0.1:{args.port}'
+    print(f'RCPSP Web: {url}', flush=True)
+    print(f'Engine: pure Python · workers={args.workers} · db={repo.db_url()}', flush=True)
+    if args.open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        RUNNER.shutdown()
+        server.server_close()
+
+
+if __name__ == '__main__':
+    main()

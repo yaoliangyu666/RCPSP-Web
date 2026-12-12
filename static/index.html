@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RCPSP · 项目调度工作台</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23187659'/%3E%3Cg fill='%23fff'%3E%3Crect x='7' y='9' width='3.4' height='14' rx='1.4'/%3E%3Crect x='14.3' y='9' width='3.4' height='14' rx='1.4'/%3E%3Crect x='21.6' y='9' width='3.4' height='14' rx='1.4'/%3E%3C/g%3E%3C/svg%3E"><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script><script defer src="/testcenter.js"></script></head>
+<body>
+<button class="nav-toggle" id="navToggle" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar">☰</button>
+<div class="nav-backdrop" id="navBackdrop"></div>
+<aside class="sidebar" id="sidebar"><a class="brand" href="/" aria-label="RCPSP 首页"><span class="brand-mark">▥</span><span>RCPSP<span class="brand-sub">SCHEDULING STUDIO</span></span></a><div class="workspace-label">工作空间</div><button class="nav active" data-view="workspace"><span>▦</span> 调度工作台 <i>01</i></button><button class="nav" data-view="testcenter"><span>▧</span> 测试中心 <i>02</i></button><button class="nav" id="openDataNav"><span>▤</span> 项目数据</button><button class="nav" id="helpButton"><span>ⓘ</span> 使用说明</button><div class="sidebar-bottom"><span class="dot"></span> 本地工作空间<p>资源有界，规划有序。</p><small>RCPSP WEB / 1.0</small></div></aside>
+<main id="workspace"><header><div class="breadcrumb">工作空间 <span>/</span> 调度工作台</div><div class="connection"><span class="dot" id="connectionDot"></span><span id="connection">连接中</span></div></header>
+<section class="heading"><div><div class="eyebrow">RESOURCE-CONSTRAINED PROJECT SCHEDULING</div><h1>让每一份资源，恰到其时<span>。</span></h1><p>配置项目与算法，探索更高效的执行计划。</p></div><button class="button secondary" id="exportJson" disabled>↓ 导出结果</button></section>
+<div class="notice" id="engineNotice" hidden></div>
+<section class="metrics" aria-label="项目概览"><article><span>项目活动</span><strong id="activityCount">—</strong><small>包含虚拟起点与终点</small></article><article><span>资源种类</span><strong id="resourceCount">—</strong><small id="resourceCapacity">等待加载数据</small></article><article><span>当前最好工期</span><strong id="makespan">—<em>时间单位</em></strong><small id="bound">求解后展示可行方案</small></article><article><span>计算用时</span><strong id="elapsed">—<em>秒</em></strong><small id="metricStatus">尚未开始计算</small></article></section>
+<div class="workspace-grid"><section class="panel configuration">
+<div class="panel-heading"><h2>求解配置</h2><span class="step">01 — SETUP</span></div>
+<div class="cfg-block">
+<div class="cfg-label">项目数据<span id="validBadge" class="badge">待校验</span></div>
+<div class="file-card"><span class="file-icon">▤</span><div><strong id="fileName">示例项目</strong><small id="fileInfo">加载中…</small></div><button id="editData" class="text-button">编辑</button></div>
+<div class="button-pair"><button class="button secondary" id="generateButton">＋ 生成示例项目</button><button class="button secondary" id="openInstances">▦ 浏览测试集</button></div>
+<div class="cfg-links"><button id="originalExample" class="text-button original-link">原工程 data.txt ↗</button><button id="psplibExample" class="text-button original-link">j30 基准实例 ↗</button></div>
+</div>
+<div class="cfg-block cfg-algo">
+<div class="cfg-label">求解算法<span class="cfg-count" id="algorithmCount"></span></div>
+<select id="algorithm"></select>
+<div class="cfg-algo-foot"><p class="cfg-meta" id="algorithmDescription"></p><button type="button" class="text-button cfg-param-btn" id="openParams" disabled>参数设置</button></div>
+</div>
+<div class="cfg-block">
+<div class="seed-line"><span>随机种子</span><input id="seed" type="number" min="0" max="2147483647" value="42" step="1"><button type="button" id="seedDice" class="dice" title="换一个种子" aria-label="换一个种子">⟳</button></div>
+</div>
+<div class="cfg-run">
+<button class="button primary run" id="runButton" disabled>▶ 开始求解</button>
+<button class="button secondary run" id="cancelButton" hidden>■ 停止计算</button>
+<p class="config-foot">结果将自动校验前驱与资源约束</p>
+</div>
+</section>
+<section class="panel results"><div class="panel-heading"><h2>调度结果</h2><span id="statusBadge" class="badge neutral">等待求解</span></div><div class="result-toolbar"><div class="tabs" role="tablist"><button role="tab" aria-selected="true" data-tab="gantt" class="selected">甘特图</button><button role="tab" aria-selected="false" data-tab="resources">资源占用</button><button role="tab" aria-selected="false" data-tab="table">活动明细</button><button role="tab" aria-selected="false" data-tab="bench">基准跑批</button><button role="tab" aria-selected="false" data-tab="log">运行记录</button></div><button class="text-button" id="exportCsv" disabled>下载 CSV ↓</button></div><div class="chart-heading"><div><strong id="chartTitle">项目执行计划</strong><p id="chartSubtitle">完成求解后，查看每个活动的开始与结束时间</p></div><div class="chart-tools"><span id="feasible" hidden>✓ 约束校验通过</span><span class="zoom-controls" title="甘特图横向缩放"><button class="text-button" id="zoomOut" aria-label="缩小">−</button><button class="text-button" id="zoomIn" aria-label="放大">＋</button><button class="text-button" id="zoomFit">适应宽度</button></span></div></div><div id="empty" class="empty-state"><div class="empty-chart"><i></i><i></i><i></i><i></i></div><h3>一份更好的计划，从这里开始</h3><p>导入项目，选择算法，然后点击「开始求解」。</p><span>活动时间线 · 资源分配 · 可行性校验</span></div><div id="gantt" class="chart-container" hidden></div><div id="resources" class="chart-container" hidden></div><div id="table" class="chart-container" hidden></div><div id="bench" class="chart-container" hidden></div><div id="log" class="chart-container log-pane" hidden><div class="log-toolbar"><span id="logCount">0 条记录</span><button class="text-button" id="openHistory">运行历史 ↗</button></div><div id="logs" role="log" aria-live="polite"></div></div><div class="results-footer"><span id="resultSource">尚无计算结果</span><span>时间单位与输入数据保持一致</span></div></section></div>
+<footer>RCPSP / 项目调度工作台 <span>从约束出发，为执行找到更好的路径。</span></footer>
+</main>
+<main id="testcenter" hidden>
+<header><div class="breadcrumb">工作空间 <span>/</span> 测试中心</div><div class="connection"><span class="dot"></span><span id="tcDb">数据库就绪</span></div></header>
+<section class="heading"><div><div class="eyebrow">EXPERIMENT CENTER</div><h1>批量实验，一次跑够<span>。</span></h1><p>多实例 × 多算法 × 多种子，全部落库，随时回看与导出。</p></div><button class="button secondary" id="tcRefresh">↻ 刷新数据</button></section>
+<section class="metrics tc-metrics" aria-label="测试中心概览"><article><span>实验总数</span><strong id="tcStatRuns">—</strong><small>数据库中的批次记录</small></article><article><span>任务总数</span><strong id="tcStatTasks">—</strong><small>实例 × 算法 × 种子</small></article><article><span>实例入库</span><strong id="tcStatInstances">—</strong><small>PSPLIB 基准实例</small></article><article><span>求解并发</span><strong id="tcStatWorkers">—</strong><small>服务端 worker 数</small></article></section>
+<div class="tc-grid">
+<section class="panel tc-form">
+<div class="panel-heading"><h2>新建实验</h2><span class="step">01 — SETUP</span></div>
+<div class="tc-row tc-row-top"><label class="field">实验名称<input id="tcName" type="text" maxlength="60" placeholder="例如 j30 全算法对比"></label><label class="field">随机种子<input id="tcSeeds" type="text" value="42,777" title="逗号分隔即重复实验，如 42,777"></label></div>
+<div class="tc-row"><label class="field" for="tcSet">数据集<select id="tcSet"></select></label><label class="field" for="tcCount">取前 N 个<input id="tcCount" type="number" min="1" max="200" value="20"></label></div>
+<div class="section-label"><span>算法 · 可多选</span><span class="tc-links"><button type="button" class="link" id="tcAlgoAll">全选</button><button type="button" class="link" id="tcAlgoNone">清空</button></span></div>
+<div id="tcAlgos" class="algo-chips"></div>
+<details class="tc-advanced"><summary>高级设置</summary>
+<label class="field">指定实例编号<span class="field-hint">可选，逗号分隔；留空则取前 N 个</span><input id="tcNames" type="text" placeholder="j301_1.sm, j301_2.sm"></label>
+<div class="tc-row"><label class="field">单例超时（秒）<input id="tcTimeout" type="number" min="1" max="300" value="10"></label><label class="field">并发任务数<input id="tcWorkers" type="number" min="1" max="16" value="4"></label></div>
+<label class="field">OR-Tools 搜索时间（秒）<input id="tcOrTime" type="number" min="1" max="60" value="3"></label>
+</details>
+<div class="tc-submit"><button class="button primary run" id="tcSubmit" disabled>▶ 提交实验</button><p class="config-foot" id="tcPreview">组合数上限 600</p></div>
+</section>
+<section class="panel tc-workpanel">
+<div class="tabs tc-tabs" role="tablist">
+<button type="button" data-tctab="runs" class="selected">实验记录</button>
+<button type="button" data-tctab="detail">实验详情</button>
+<button type="button" data-tctab="instances">实例库</button>
+</div>
+<div class="tc-pane" id="tcPaneRuns">
+<div class="tc-pane-head"><span>最近 50 条</span><span id="tcRunCount">0 个</span></div>
+<div id="tcRuns" class="run-list"></div>
+</div>
+<div class="tc-pane" id="tcPaneDetail" hidden>
+<div class="panel-heading"><div class="tc-title"><h2 id="tcDetailTitle">实验详情</h2><span id="tcDetailStatus" class="badge neutral">未选择</span></div><div id="tcDetailActions" class="tc-actions"></div></div>
+<div id="tcDetail" class="tc-detail"><div class="tc-empty"><span>▤</span><p>从「实验记录」选择一个实验查看汇总，或先提交一个新实验。</p></div></div>
+</div>
+<div class="tc-pane" id="tcPaneInstances" hidden>
+<div class="panel-heading"><h2>实例库</h2><button class="text-button" id="tcRescan">↻ 重新扫描目录并入库</button></div>
+<div id="tcInstStats" class="inst-stats"></div>
+<div class="tc-search"><select id="tcInstSet" aria-label="实例库数据集"></select><input id="tcInstQuery" type="search" placeholder="按编号过滤，例如 j3010 或 _7" autocomplete="off"></div>
+<div id="tcInstList" class="inst-list"></div>
+</div>
+</section>
+</div>
+<footer>RCPSP / 测试中心 <span>数据来自 MySQL（db/config.local.json），重启不丢。</span></footer>
+</main>
+<div id="toast" role="alert" hidden></div>
+<dialog id="dataDialog" aria-labelledby="dataTitle">
+<div class="dialog-head"><div><h2 id="dataTitle">项目数据</h2><p class="dialog-sub" id="dataSummary">—</p></div><form method="dialog"><button class="close" aria-label="关闭">×</button></form></div>
+<div class="tabs data-tabs" role="tablist"><button type="button" data-dtab="graph" class="selected">前驱关系</button><button type="button" data-dtab="resources">资源</button><button type="button" data-dtab="raw">原始数据</button></div>
+<div class="data-body">
+<div class="data-pane" id="dataGraphPane"></div>
+<div class="data-pane" id="dataResourcesPane" hidden></div>
+<div class="data-pane" id="dataRawPane" hidden><p class="field-help" style="margin-top:0">支持原系统 TXT 与 PSPLIB .sm 文本，修改后点「校验并使用」生效；输入时左侧预览会自动刷新。</p><textarea id="dataText" spellcheck="false" aria-label="项目原始数据"></textarea><p class="data-status" id="dataStatus" hidden></p></div>
+</div>
+<div class="data-actions"><span class="data-note">活动 1 为虚拟终点，最后一个活动为虚拟起点；两者工期与资源需求均为 0</span><div><button id="downloadData" class="button secondary">下载数据</button><button id="saveData" class="button primary">校验并使用</button></div></div>
+</dialog>
+<dialog id="generateDialog" aria-labelledby="genTitle"><div class="dialog-head"><div><h2 id="genTitle">生成示例项目</h2><p class="dialog-sub">按 RCPSP 规则随机生成，可直接编辑或下载。</p></div><form method="dialog"><button class="close" aria-label="关闭">×</button></form></div><div class="gen-body"><div class="gen-grid"><label class="field">活动数<input id="generateN" type="number" min="6" max="100" value="20"></label><label class="field">资源种类<input id="generateR" type="number" min="1" max="5" value="3"></label><label class="field">随机种子<span class="gen-seed"><input id="generateSeed" type="number" min="0" max="2147483647" value="42"><button type="button" id="generateDice" class="dice" title="换一个种子" aria-label="换一个种子">⟳</button></span></label></div><div id="generatePreview" class="gen-preview">正在生成预览…</div></div><div class="dialog-actions gen-actions"><button class="button secondary" id="generateCancel">取消</button><button class="button primary" id="confirmGenerate">使用此项目</button></div></dialog>
+<dialog id="helpDialog" aria-labelledby="helpTitle">
+<div class="dialog-head"><div><h2 id="helpTitle">使用说明</h2><p class="dialog-sub">调度工作台 · 测试中心 · 数据与算法</p></div><form method="dialog"><button class="close" aria-label="关闭">×</button></form></div>
+<div class="tabs help-tabs" role="tablist"><button type="button" data-htab="start" class="selected">快速上手</button><button type="button" data-htab="tour">界面导览</button><button type="button" data-htab="data">数据格式</button><button type="button" data-htab="algo">算法与限制</button><button type="button" data-htab="faq">常见问题</button></div>
+<div class="help-body">
+<div class="help-pane" id="helpStartPane">
+<div class="help-steps">
+<div class="help-step"><span>1</span><div><strong>准备数据</strong><p>点「＋ 生成示例项目」自选活动数与资源数；或「浏览测试集」挑 PSPLIB 基准实例；也可以在「项目数据」里粘贴 TXT / .sm 文本。左侧文件卡会显示活动数、资源数与工期下界。</p></div></div>
+<div class="help-step"><span>2</span><div><strong>选择算法</strong><p>16 个算法全部可用；OR-Tools · CP-SAT 为精确求解（可选依赖）。算法需要调参时点右侧「参数设置」弹出编辑，随机种子在下方，相同种子可复现结果。</p></div></div>
+<div class="help-step"><span>3</span><div><strong>求解与查看</strong><p>结果页分五个标签：甘特图（红框为关键链，条形可拖拽微调）、资源占用、活动明细、基准跑批、运行记录；支持导出 JSON / CSV。</p></div></div>
+</div>
+<div class="help-callout">批量对比请用侧边栏「测试中心」：实例 × 算法 × 种子一次跑完，汇总表、收敛曲线与 CSV 都在那里。</div>
+</div>
+<div class="help-pane" id="helpTourPane" hidden>
+<div class="help-cards">
+<div class="help-card"><h3>调度工作台</h3><p>单实例求解。生成或载入项目 → 选算法 → 求解；甘特图可缩放、拖拽微调，松手自动校验前驱与资源。</p></div>
+<div class="help-card"><h3>测试中心</h3><p>批量实验。左侧建实验（数据集、实例数或编号、算法多选、种子），右侧切换「实验记录 / 实验详情 / 实例库」；可取消、导出 CSV、删除记录。</p></div>
+<div class="help-card"><h3>项目数据</h3><p>三个视图：前驱关系图（悬停高亮相关边）、资源概览（容量 / 工作量 / 强度）、原始数据（编辑时自动校验）。</p></div>
+<div class="help-card"><h3>运行历史</h3><p>最近 60 条完成记录存在 MySQL，重启不丢；点任意记录可恢复当时的项目、结果与甘特图。</p></div>
+</div>
+</div>
+<div class="help-pane" id="helpDataPane" hidden>
+<h3>原系统 TXT</h3>
+<p>按空白拆分，依次为：资源种类 R → R 个容量 → 活动数 N（含两个虚拟节点）→ N 个持续时间 → N 组前驱（先数量后编号）→ N×R 资源需求。</p>
+<p class="help-note">活动 1 为唯一虚拟终点、活动 N 为唯一虚拟起点，两者工期与资源需求必须为 0。</p>
+<h3>PSPLIB 标准 .sm</h3>
+<p>支持 j30 / j60 / j90 / j120，粘贴或从测试集选择后自动识别；内部保持节点编号不变、边反向。若实例有论文已知最优，会在结果区显示对照。</p>
+<h3>容量限制</h3>
+<table class="help-table"><tbody>
+<tr><td>活动数</td><td>4–500（j120 为 122）</td></tr>
+<tr><td>资源种类</td><td>1–10</td></tr>
+<tr><td>总持续时间</td><td>≤ 20000</td></tr>
+<tr><td>单次求解</td><td>≤ 120 秒（服务端硬超时）</td></tr>
+<tr><td>单次实验</td><td>实例 × 算法 × 种子 ≤ 600 组合</td></tr>
+</tbody></table>
+</div>
+<div class="help-pane" id="helpAlgoPane" hidden>
+<div class="help-cards">
+<div class="help-card"><h3>构造类</h3><p>串行调度 SGS、并行调度 SGS：单次随机拓扑 / 决策集解码，速度快，作为基线。</p></div>
+<div class="help-card"><h3>GA 族</h3><p>GA-List、GA-Rk、GA-Adapt、GA-List-FBI、GA-FBI、演示 GA：活动列表 / 随机键 / 自适应策略与前后向改进。</p></div>
+<div class="help-card"><h3>第三阶段</h3><p>DBGA、HGA、AIA、GANS、ASCE、COAs、Ours：按原算法策略重写的混合与群体算法。</p></div>
+<div class="help-card"><h3>精确求解</h3><p>OR-Tools · CP-SAT：返回「已证明最优」或可行解与求解器下界；需要额外安装 ortools，未安装时自动禁用。</p></div>
+</div>
+<p class="help-note">所有结果都会由服务器独立复核前驱关系与资源容量；重写版与原 C++ 输出不保证逐位一致。工期下界仅作参考，只有 CP-SAT 返回 optimal 才是已证明最优。</p>
+</div>
+<div class="help-pane" id="helpFaqPane" hidden>
+<details class="help-faq" open><summary>为什么 OR-Tools 显示不可用？</summary><p>它依赖 Python 包 ortools。双击「安装依赖.cmd」即可装好；用 .venv 启动服务时会自动启用。</p></details>
+<details class="help-faq"><summary>结果和论文 / 原程序不一致？</summary><p>启发式算法受参数与种子影响；重写版修正了原 C++ 的越界与脏状态问题，因此不保证逐位一致。基准对比建议在测试中心固定种子多跑几次。</p></details>
+<details class="help-faq"><summary>数据保存在哪里？重启会丢吗？</summary><p>实验、任务与调度存在本机 MySQL（rcpsp 库），重启不丢；连接串在 rcpsp/db/config.local.json。也可以 --db 切到 SQLite。</p></details>
+<details class="help-faq"><summary>下界就是最优解吗？</summary><p>不是。下界只是理论最小值；OR-Tools 返回「已证明最优」才代表最优，其余是启发式解，界面上会显示差距。</p></details>
+<details class="help-faq"><summary>怎样批量跑论文基准？</summary><p>测试中心选择数据集与实例（前 N 个或指定编号）、勾选算法、填种子，提交后在「实验详情」看汇总与收敛曲线，可下载 CSV。</p></details>
+<details class="help-faq"><summary>端口被占用 / 想换端口？</summary><p>用 python -m rcpsp.server --port 8766 启动；或先关闭已有的服务窗口。</p></details>
+</div>
+</div>
+<div class="help-foot"><span>RCPSP Web · 纯 Python 引擎</span><span>更多细节见 使用说明.md</span></div>
+</dialog>
+<dialog id="paramDialog" aria-labelledby="paramTitle">
+<div class="dialog-head"><div><h2 id="paramTitle">算法参数</h2><p class="dialog-sub" id="paramSub">—</p></div><form method="dialog"><button class="close" aria-label="关闭">×</button></form></div>
+<div class="param-body"><div id="parameters" class="parameter-grid param-grid"></div></div>
+<div class="param-foot"><button type="button" class="text-button" id="paramReset">恢复默认值</button><button type="button" class="button primary" id="paramDone">完成</button></div>
+</dialog>
+<dialog id="instanceDialog" aria-labelledby="instTitle"><div class="dialog-head"><div><h2 id="instTitle">PSPLIB 标准测试集</h2><p class="dialog-sub" id="instanceHint">正在索引实例…</p></div><form method="dialog"><button class="close" aria-label="关闭">×</button></form></div><div class="instance-toolbar"><div class="set-tabs" id="setTabs"></div><div class="instance-filters"><input id="instanceSearch" type="search" placeholder="按编号过滤，如 j3010 或 _7" autocomplete="off" aria-label="按编号过滤"><select id="instanceSort" aria-label="排序"><option value="id">按编号</option><option value="known">按已知最优</option><option value="size">按活动数</option></select></div></div><div id="instanceList" class="instance-list"></div><div class="bench-panel"><div class="bench-panel-head"><div><strong>批量基准跑批</strong><span>勾选卡片右上角加入队列</span></div><span id="benchSelCount" class="bench-count">已选 0 个</span></div><div id="benchAlgos" class="algo-chips"></div><div class="bench-bar"><label class="bench-budget">每实例预算 <input id="benchBudget" type="number" min="1" max="60" value="3" step="1"> 秒</label><div class="bench-actions"><button class="text-button" id="benchClear">清空选择</button><button class="button primary" id="benchStart" disabled>▷ 开始基准跑批</button></div></div></div></dialog>
+<dialog id="historyDialog" aria-labelledby="histTitle"><form method="dialog"><div class="panel-heading"><h2 id="histTitle">运行历史</h2><button class="close" aria-label="关闭">×</button></div></form><p class="field-help">最近 60 条已完成记录，服务重启后仍可回看；点击任意一条恢复当时的项目与结果。</p><div id="historyList" class="history-list"></div></dialog>
+</body></html>
