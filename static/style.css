@@ -323,6 +323,7 @@ h1{font-size:24px;margin:8px 0}
 .resource-card{background:#fff;padding:14px 16px 8px}
 .resource-card h3{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#5f7a68;font-weight:600;margin:0 0 10px}
 #table tbody tr:nth-child(even){background:#fafcfb}
+#table th,#table td,#bench th,#bench td{text-align:center}
 #table table,#bench table,#tcDetail table{font-variant-numeric:tabular-nums}
 .gantt-wrap{display:flex;align-items:flex-start;min-width:0}
 .gantt-rail{position:sticky;left:0;z-index:3;flex:0 0 56px;width:56px;background:#fff;border-right:1px solid var(--line)}
