@@ -221,6 +221,15 @@ class DbTests(unittest.TestCase):
         self.assertEqual((out[0], out[-1]), (0, 999))
         self.assertEqual(downsample([1, 2, 3], 60), [1, 2, 3])
 
+    def test_naive_datetime_is_utc_epoch(self):
+        from datetime import datetime, timezone
+        from rcpsp.db.models import epoch
+        naive = datetime(2026, 1, 1, 12, 0, 0)
+        aware = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        self.assertEqual(epoch(naive), aware.timestamp())
+        self.assertEqual(epoch(aware), aware.timestamp())
+        self.assertIsNone(epoch(None))
+
     def test_list_counts_without_loading_tasks(self):
         """列表接口的 done/total 走聚合查询，必须与逐条任务统计一致。"""
         run = repo.create_run(kind='benchmark', name='计数实验', dataset='j30', algorithms=['serial'], seeds=[1, 2])

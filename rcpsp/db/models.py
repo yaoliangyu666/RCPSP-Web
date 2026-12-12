@@ -30,6 +30,16 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def epoch(value: datetime | None) -> float | None:
+    """数据库读出的时间是 naive UTC（MySQL/SQLite 都不保存时区），
+    直接 .timestamp() 会按本地时区解释，导致时间显示和运行耗时整体偏移。"""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.timestamp()
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -71,9 +81,8 @@ class Run(Base):
                    instance=self.instance, algorithms=self.algorithms or [], seeds=self.seeds or [],
                    parameters=self.parameters or {}, timeout=self.timeout, workers=self.workers,
                    status=self.status, error=self.error,
-                   created=self.created_at.timestamp() if self.created_at else None,
-                   started=self.started_at.timestamp() if self.started_at else None,
-                   finished=self.finished_at.timestamp() if self.finished_at else None,
+                   created=epoch(self.created_at), started=epoch(self.started_at),
+                   finished=epoch(self.finished_at),
                    total=total, done=done)
         if with_tasks:
             out['text'] = self.text or ''
@@ -120,9 +129,8 @@ class Task(Base):
                     seed=self.seed, parameters=self.parameters or {}, status=self.status,
                     makespan=self.makespan, solver_status=self.solver_status, solver_bound=self.solver_bound,
                     gap=self.gap, elapsed=self.elapsed, curve=downsample(self.curve), error=self.error,
-                    created=self.created_at.timestamp() if self.created_at else None,
-                    started=self.started_at.timestamp() if self.started_at else None,
-                    finished=self.finished_at.timestamp() if self.finished_at else None)
+                    created=epoch(self.created_at), started=epoch(self.started_at),
+                    finished=epoch(self.finished_at))
 
 
 class Schedule(Base):
@@ -152,4 +160,4 @@ class Instance(Base):
     def to_dict(self) -> dict:
         return dict(name=self.name, set=self.dataset, activities=self.activities, resources=self.resources,
                     known_best=self.known_best, lower_bound=self.lower_bound, path=self.path,
-                    indexed=self.indexed_at.timestamp() if self.indexed_at else None)
+                    indexed=epoch(self.indexed_at))
