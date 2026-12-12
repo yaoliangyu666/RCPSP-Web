@@ -462,6 +462,6 @@ const TC = (() => {
   }
 
   function close() { clearTimeout(st.timer); }
-  return { open, close, state: st };
+  return { open, close, state: st, openRun };
 })();
 window.TestCenter = TC;

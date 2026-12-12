@@ -18,7 +18,57 @@ function parameters(){const spec=state.algorithms.find(s=>s.id===$('algorithm').
 function setBusy(busy){state.busy=busy;document.body.classList.toggle('busy',busy);for(const el of document.querySelectorAll('.configuration button,.configuration input,.configuration select,.configuration label.button'))el.disabled=busy;$('cancelButton').disabled=false;$('runButton').hidden=busy;$('cancelButton').hidden=!busy;$('openDataNav').disabled=busy;}
 function svgElement(tag,attrs={},text){const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [key,val] of Object.entries(attrs))el.setAttribute(key,val);if(text!==undefined)el.textContent=text;return el;}
 function svgText(svg,x,y,text,attrs={}){svg.append(svgElement('text',{x,y,fill:'#899b8c','font-size':10,'font-family':'Segoe UI, Microsoft YaHei, sans-serif',...attrs},text));}
-function renderGantt(){const r=state.result;const tasks=r.tasks.filter(t=>t.duration>0).slice().sort((a,b)=>a.start-b.start||a.id-b.id);const host=$('gantt');const avail=Math.max(560,host.clientWidth-4);const left=10,right=26,top=30,row=29;const h=top+tasks.length*row+18;const fit=(avail-left-right)/Math.max(r.makespan,1);const scale=Math.max(fit*state.zoom,2);const w=Math.round(left+right+Math.max(r.makespan,1)*scale);const svg=svgElement('svg',{width:w,height:h,role:'img','aria-label':'活动调度甘特图'});for(let j=0;j<=8;j++){const t=Math.round(j*r.makespan/8),x=left+t*scale;svg.append(svgElement('line',{x1:x,x2:x,y1:top-8,y2:h-14,stroke:'#eaf0eb','stroke-dasharray':'3 4'}));svgText(svg,x,14,t,{'text-anchor':'middle'});}tasks.forEach((t,i)=>{const y=top+i*row;if(i%2===0)svg.append(svgElement('rect',{x:0,y:y-4,width:w,height:row,fill:'#fafcfb'}));const rect=svgElement('rect',{x:left+t.start*scale,y:y+5,width:Math.max(2,t.duration*scale),height:18,rx:4,fill:colors[i%colors.length],stroke:t.critical?'#b3543c':'none','stroke-width':t.critical?2:0});rect.style.cursor='ew-resize';rect.append(svgElement('title',{},`活动 ${t.id} · 开始 ${t.start} · 结束 ${t.end} · 工期 ${t.duration} · ${t.critical?'关键路径（松弛 0）':'松弛 '+t.slack} · 可左右拖拽调整`));svg.append(rect);attachDrag(rect,t,scale,left);if(t.duration*scale>25)svgText(svg,left+t.start*scale+6,y+18,t.duration,{fill:'#fff','font-size':9});});const wrap=document.createElement('div');wrap.className='gantt-wrap';const rail=document.createElement('div');rail.className='gantt-rail';const head=document.createElement('div');head.style.height=top+'px';rail.append(head);tasks.forEach((t,i)=>{const lab=document.createElement('div');lab.className='gantt-label'+(i%2?' alt':'');lab.style.height=row+'px';lab.textContent='A'+String(t.id).padStart(2,'0');rail.append(lab);});const scroller=document.createElement('div');scroller.className='gantt-scroll';scroller.append(svg);wrap.append(rail,scroller);host.replaceChildren(wrap);}
+function renderGantt(){
+  const r=state.result;
+  const tasks=r.tasks.filter(t=>t.duration>0).slice().sort((a,b)=>a.start-b.start||a.id-b.id);
+  const host=$('gantt');
+  const left=10,right=26,head=30,bodyTop=8;
+  const avail=Math.max(560,host.clientWidth-4);
+  const availH=Math.max(180,(host.clientHeight||360)-head-26);
+  const row=tasks.length?Math.max(16,Math.min(29,Math.floor((availH-14)/tasks.length))):29;
+  const fit=(avail-left-right)/Math.max(r.makespan,1);
+  const scale=Math.max(fit*state.zoom,2);
+  const w=Math.round(left+right+Math.max(r.makespan,1)*scale);
+  const h=bodyTop+tasks.length*row+14;
+
+  const header=document.createElement('div');header.className='gantt-head';header.style.height=head+'px';
+  const spacer=document.createElement('div');spacer.className='gantt-head-rail';
+  const clip=document.createElement('div');clip.className='gantt-head-clip';
+  const inner=document.createElement('div');inner.className='gantt-head-inner';
+  const axis=svgElement('svg',{width:w,height:head,role:'presentation'});
+  for(let j=0;j<=8;j++){
+    const t=Math.round(j*r.makespan/8),x=left+t*scale;
+    axis.append(svgElement('line',{x1:x,x2:x,y1:head-7,y2:head,stroke:'#dfe7e1'}));
+    svgText(axis,x,18,t,{'text-anchor':'middle'});
+  }
+  inner.append(axis);clip.append(inner);header.append(spacer,clip);
+
+  const svg=svgElement('svg',{width:w,height:h,role:'img','aria-label':'活动调度甘特图'});
+  for(let j=0;j<=8;j++){
+    const t=Math.round(j*r.makespan/8),x=left+t*scale;
+    svg.append(svgElement('line',{x1:x,x2:x,y1:0,y2:h-6,stroke:'#eaf0eb','stroke-dasharray':'3 4'}));
+  }
+  const barH=Math.max(4,Math.min(18,row-4));
+  tasks.forEach((t,i)=>{
+    const y=bodyTop+i*row;
+    if(i%2===0)svg.append(svgElement('rect',{x:0,y:y-3,width:w,height:row,fill:'#fafcfb'}));
+    const rect=svgElement('rect',{x:left+t.start*scale,y:y+Math.max(1,Math.round((row-barH)/2)),
+      width:Math.max(2,t.duration*scale),height:barH,rx:4,fill:colors[i%colors.length],
+      stroke:t.critical?'#b3543c':'none','stroke-width':t.critical?2:0});
+    rect.style.cursor='ew-resize';
+    rect.append(svgElement('title',{},`活动 ${t.id} · 开始 ${t.start} · 结束 ${t.end} · 工期 ${t.duration} · ${t.critical?'关键路径（松弛 0）':'松弛 '+t.slack} · 可左右拖拽调整`));
+    svg.append(rect);attachDrag(rect,t,scale,left);
+    if(t.duration*scale>25&&barH>=10)svgText(svg,left+t.start*scale+6,y+barH/2+3.5,t.duration,{fill:'#fff','font-size':9});
+  });
+
+  const wrap=document.createElement('div');wrap.className='gantt-wrap';
+  const rail=document.createElement('div');rail.className='gantt-rail';rail.style.paddingTop=bodyTop+'px';
+  tasks.forEach((t,i)=>{const lab=document.createElement('div');lab.className='gantt-label'+(i%2?' alt':'');lab.style.height=row+'px';lab.textContent='A'+String(t.id).padStart(2,'0');rail.append(lab);});
+  const scroller=document.createElement('div');scroller.className='gantt-scroll';scroller.append(svg);
+  scroller.addEventListener('scroll',()=>{inner.style.transform=`translateX(${-scroller.scrollLeft}px)`;});
+  wrap.append(rail,scroller);
+  host.replaceChildren(header,wrap);
+}
 function attachDrag(rect,task,scale,left){let dragging=false,offset=0,startX=0,orig=task.start;
  rect.addEventListener('pointerdown',e=>{if(e.button!==0||state.busy)return;dragging=true;startX=e.clientX;orig=task.start;offset=0;try{rect.setPointerCapture(e.pointerId);}catch(err){}e.preventDefault();});
  rect.addEventListener('pointermove',e=>{if(!dragging)return;offset=Math.round((e.clientX-startX)/scale);rect.setAttribute('x',left+Math.max(0,orig+offset)*scale);});
@@ -78,7 +128,7 @@ async function openInstances(){if($('instanceDialog').open)return;$('instanceDia
 $('instanceSort').onchange=()=>{localStorage.setItem('rcpsp_psplib_sort',$('instanceSort').value);renderInstances();};
 $('instanceList').onscroll=()=>localStorage.setItem('rcpsp_psplib_scroll',String($('instanceList').scrollTop));
 // ── 运行历史（服务重启后仍可回看）──
-async function openHistory(){const data=await api('/api/history');const list=$('historyList');list.replaceChildren();if(!data.history.length){list.append(Object.assign(document.createElement('p'),{className:'field-help',textContent:'暂无历史记录。'}));$('historyDialog').showModal();return;}for(const h of data.history){const row=document.createElement('button');row.type='button';row.className='history-item';const when=new Date(h.created*1000).toLocaleString('zh-CN',{hour12:false});const title=h.type==='benchmark'?`基准跑批 · ${h.set} · ${h.count} 次`:`${h.algorithm} · ${h.instance||h.name||'自定义项目'}`;const detail=h.type==='benchmark'?`${when} · 算法 ${h.algorithms.join('/')}`:`${when} · 工期 ${h.makespan}${h.status==='optimal'?'（已证明最优）':''}${h.elapsed?` · ${h.elapsed}s`:''}`;row.append(Object.assign(document.createElement('strong'),{textContent:title}),Object.assign(document.createElement('small'),{textContent:detail}));row.onclick=handle(async()=>{if(h.type==='benchmark'){toast('基准跑批的逐行明细只保留在本次服务进程内，重启后仅存汇总。');return;}const entry=await api('/api/history/'+h.id);await loadData(entry.text,entry.name||'历史记录.txt');state.result=entry.result;state.result.project=state.project;state.best={makespan:entry.result.makespan,algorithm:entry.algorithm,bound:entry.result.solver_bound||0};$('makespan').textContent=entry.result.makespan;$('bound').textContent=bestLine();$('statusBadge').textContent='✓ 历史结果';$('statusBadge').className='badge';$('feasible').hidden=false;$('feasible').textContent=entry.result.status==='optimal'?'✓ 已证明最优（CP-SAT）':'✓ 约束校验通过';$('exportJson').disabled=false;$('exportCsv').disabled=false;$('resultSource').textContent=entry.algorithm+' · 历史记录';state.tab='gantt';switchTab('gantt');$('historyDialog').close();log(`已从历史恢复 ${entry.algorithm} 的结果：工期 ${entry.result.makespan}。`);});list.append(row);}$('historyDialog').showModal();}
+async function openHistory(){const data=await api('/api/history');const list=$('historyList');list.replaceChildren();if(!data.history.length){list.append(Object.assign(document.createElement('p'),{className:'field-help',textContent:'暂无历史记录。'}));$('historyDialog').showModal();return;}for(const h of data.history){const row=document.createElement('button');row.type='button';row.className='history-item';const when=new Date(h.created*1000).toLocaleString('zh-CN',{hour12:false});const title=h.type==='benchmark'?`基准跑批 · ${h.set} · ${h.count} 次`:`${h.algorithm} · ${h.instance||h.name||'自定义项目'}`;const make=h.makespan===null||h.makespan===undefined?(h.task_status==='cancelled'?'已停止':h.task_status==='failed'?'失败':'未完成'):`工期 ${h.makespan}`;const detail=h.type==='benchmark'?`${when} · 算法 ${h.algorithms.join('/')}`:`${when} · ${make}${h.status==='optimal'&&h.makespan!=null?'（已证明最优）':''}${h.elapsed?` · ${h.elapsed}s`:''}`;row.append(Object.assign(document.createElement('strong'),{textContent:title}),Object.assign(document.createElement('small'),{textContent:detail}));row.onclick=handle(async()=>{if(h.type==='benchmark'){$('historyDialog').close();switchView('testcenter');await window.TestCenter.open();await window.TestCenter.openRun(h.run_id);return;}const entry=await api('/api/history/'+h.id);await loadData(entry.text,entry.name||'历史记录.txt');state.result=entry.result;state.result.project=state.project;state.best={makespan:entry.result.makespan,algorithm:entry.algorithm,bound:entry.result.solver_bound||0};$('makespan').textContent=entry.result.makespan;$('bound').textContent=bestLine();$('statusBadge').textContent='✓ 历史结果';$('statusBadge').className='badge';$('feasible').hidden=false;$('feasible').textContent=entry.result.status==='optimal'?'✓ 已证明最优（CP-SAT）':'✓ 约束校验通过';$('exportJson').disabled=false;$('exportCsv').disabled=false;$('resultSource').textContent=entry.algorithm+' · 历史记录';state.tab='gantt';switchTab('gantt');$('historyDialog').close();log(`已从历史恢复 ${entry.algorithm} 的结果：工期 ${entry.result.makespan}。`);});list.append(row);}$('historyDialog').showModal();}
 $('openHistory').onclick=handle(openHistory);
 $('openInstances').onclick=handle(async()=>{if(state.busy)throw Error('请等待当前任务结束或停止计算');await openInstances();renderChips();updateBenchBar();});
 $('instanceSearch').oninput=renderInstances;

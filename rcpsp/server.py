@@ -137,7 +137,7 @@ def history_entry(run: dict, task: dict | None = None):
     if run['kind'] == 'solve' and task:
         return dict(type='solve', id=task['id'], run_id=run['id'], created=run['created'],
                     algorithm=task['label'], instance=task['instance'], name='', makespan=task['makespan'],
-                    status=task['solver_status'], elapsed=task['elapsed'])
+                    status=task['solver_status'], task_status=task['status'], elapsed=task['elapsed'])
     return dict(type='benchmark', id=run['id'], run_id=run['id'], created=run['created'], set=run['dataset'],
                 name=run['name'], algorithms=run['algorithms'], count=run['total'],
                 done=run['done'], status=run['status'])
