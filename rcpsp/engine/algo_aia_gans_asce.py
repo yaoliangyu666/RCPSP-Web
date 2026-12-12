@@ -39,6 +39,7 @@ from rcpsp.engine.sgs import (
     successors_of, generate_random_priority, topological_order,
 )
 from rcpsp.engine.ga_framework import two_point_ox, swap_mutation
+from rcpsp import progress
 
 import heapq
 
@@ -277,6 +278,7 @@ def aia(project, params, rng):
 
     budget = 0
     while budget < iteration_num:
+        progress.advance(min(budget, iteration_num), iteration_num)
         # add_population：按（最差工期 - 自身工期）成比例克隆 —— 免疫克隆选择，越优越多克隆
         worst = inds[-1][1]
         gap = sum(worst - ind[1] for ind in inds)
@@ -486,6 +488,7 @@ def gans(project, params, rng):
     # （result 保持 INT_MAX 脏值）；这里初始种群不计入预算，预算仍按 C++ 的
     # “生成调度数”语义在每代结束时检查（代内允许超出，与 C++ 的边界检查一致）
     while iteration < iteration_num:
+        progress.advance(min(iteration, iteration_num), iteration_num)
         children = []
         for _ in range(_GANS_NP):
             # 父亲按 1/工期 轮盘选取（越优越可能被选）
@@ -604,6 +607,7 @@ def asce(project, params, rng):
 
     elite = pop_size // 10
     for gen in range(iteration_num):
+        progress.advance(gen + 1, iteration_num)
         # evolution —— 中段个体与随机精英母亲两点交叉（child 写回父位）
         for i in range(elite, pop_size - elite):
             if rng.random() > 0.2:  # C++: number > 0.2 才交叉

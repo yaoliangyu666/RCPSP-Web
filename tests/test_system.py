@@ -221,6 +221,33 @@ class DbTests(unittest.TestCase):
         self.assertEqual((out[0], out[-1]), (0, 999))
         self.assertEqual(downsample([1, 2, 3], 60), [1, 2, 3])
 
+    def test_progress_reporting(self):
+        import tempfile
+        from rcpsp import progress
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / 'progress.json')
+            previous = progress._PATH
+            progress._PATH = path
+            try:
+                progress.advance(3, 10)
+                data = json.loads(Path(path).read_text(encoding='utf-8'))
+                self.assertEqual((data['phase'], data['current'], data['total'], data['unit']),
+                                 ('evolve', 3, 10, 'gen'))
+                progress.report('search', 1.5, 5, unit='sec', force=True)
+                data = json.loads(Path(path).read_text(encoding='utf-8'))
+                self.assertEqual((data['phase'], data['unit'], data['total']), ('search', 'sec', 5))
+            finally:
+                progress._PATH = previous
+
+    def test_runner_progress_map(self):
+        from rcpsp.runner import Runner
+        runner = Runner(1)
+        self.assertIsNone(runner.progress_for('missing'))
+        runner.set_progress('task-1', {'phase': 'evolve', 'current': 5, 'total': 10, 'unit': 'gen'})
+        self.assertEqual(runner.progress_for('task-1')['current'], 5)
+        runner.clear_progress('task-1')
+        self.assertIsNone(runner.progress_for('task-1'))
+
     def test_naive_datetime_is_utc_epoch(self):
         from datetime import datetime, timezone
         from rcpsp.db.models import epoch

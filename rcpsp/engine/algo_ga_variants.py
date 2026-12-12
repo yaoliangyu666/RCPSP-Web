@@ -19,6 +19,7 @@ from rcpsp.engine.sgs import (
     generate_random_priority, successors_of, topological_order,
 )
 from rcpsp.engine.ga_framework import two_point_ox, swap_mutation
+from rcpsp import progress
 
 
 # ── GA-Rk ─────────────────────────────────────────────────────────────────────
@@ -61,7 +62,8 @@ def ga_rk(project, params, rng):
 
     best = None
     pop = population
-    for _ in range(iterations + 1):
+    for gen in range(iterations + 1):
+        progress.advance(gen, iterations + 1)
         pop, (makespan, starts) = generation(pop)
         if best is None or makespan < best[0]:
             best = (makespan, starts)
@@ -173,7 +175,8 @@ def ga_adapt(project, params, rng):
         return {'makespan': best[0], 'starts': best[1]}
     survivors = [rec[3] for rec in records[:pop_size]]
 
-    for _ in range(iterations):
+    for generation in range(iterations):
+        progress.advance(generation + 1, iterations)
         # Deadlines anchored at the worst survivor of the previous round.
         worst = records[pop_size - 1][1]
         _, lst_d = _deadline_schedule(project, worst)
@@ -294,7 +297,8 @@ def ga_list_fbi(project, params, rng):
         return {'makespan': best[0], 'starts': best[1]}
     survivors = [rec[1] for rec in records[:pop_size]]
 
-    for _ in range(iterations):
+    for generation in range(iterations):
+        progress.advance(generation + 1, iterations)
         children = []
         for _ in range(max(1, pop_size // 2)):
             a, b = rng.sample(range(pop_size), 2)

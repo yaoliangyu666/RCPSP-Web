@@ -244,7 +244,7 @@ h1{font-size:24px;margin:8px 0}
 .run-head strong{flex:1;min-width:0;font-size:12px;color:#2f4c3f;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .run-body small{font-size:9px;color:#8fa396}
 .run-progress{display:block;height:3px;border-radius:2px;background:#eef3ef;overflow:hidden;margin-top:2px}
-.run-progress i{display:block;height:100%;background:linear-gradient(90deg,#8fc0a5,#4b9e7e);border-radius:2px}
+.run-progress i{display:block;height:100%;background:linear-gradient(90deg,#8fc0a5,#4b9e7e);border-radius:2px;transition:width .5s ease}
 .pill{font-size:9px;padding:3px 7px;border-radius:20px;background:#f2f4f2;color:#7d8c84;white-space:nowrap}
 .pill.running{background:#fdf3e3;color:#98663a}
 .pill.completed{background:#eaf4ef;color:#2f7a5c}
@@ -263,7 +263,7 @@ h1{font-size:24px;margin:8px 0}
 .tc-kpi small{font-size:9px;color:#9aab9e}
 .tc-progress{position:relative;background:#f1f6f2;border-radius:8px;height:24px;overflow:hidden;margin-bottom:16px}
 .tc-progress .bar{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#8fc0a5,#4b9e7e);border-radius:8px;transition:width .4s ease}
-.tc-progress span{position:relative;display:block;text-align:center;font-size:10px;line-height:24px;color:#26543f;font-weight:600}
+.tc-progress span{position:relative;display:block;text-align:center;font-size:10px;line-height:24px;color:#26543f;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
 .tc-progress.big{height:28px}
 .tc-progress.big span{line-height:28px;font-size:11px}
 .tc-h{font-size:12px;color:#5f7a68;font-weight:600;margin:20px 0 9px}
@@ -444,6 +444,12 @@ h1{font-size:24px;margin:8px 0}
   #workspace>header,#testcenter>header{padding-left:58px}
 }
 @media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
+/* ── 求解进度 ── */
+.metric-progress{position:absolute;left:0;right:0;bottom:0;height:4px;background:#eaf1ec;overflow:hidden}
+.metric-progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8fc0a5,#187659);transition:width .5s ease}
+.metric-progress.indeterminate i{width:35%!important;animation:metricSlide 1.2s ease-in-out infinite}
+@keyframes metricSlide{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
+@media(prefers-reduced-motion:reduce){.metric-progress.indeterminate i{animation:none;width:100%!important;opacity:.45}}
 #testcenter .tc-form{display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
 #testcenter .tc-form input,#testcenter .tc-form select{height:32px;padding-top:0;padding-bottom:0}
 #testcenter .tc-submit{margin-top:0}

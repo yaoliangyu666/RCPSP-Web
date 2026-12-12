@@ -52,6 +52,10 @@ def job_view(task_id: str):
                elapsed=elapsed or 0, error=task['error'], created=task['created'],
                started=task['started'], finished=task['finished'], text=task['text'] or '',
                result=None, project=None)
+    if task['status'] == 'running' and RUNNER:
+        live = RUNNER.progress_for(task['id'])
+        if live:
+            job['progress'] = live
     if task['status'] == 'completed' and run:
         try:
             project = project_for(run, task)
@@ -67,14 +71,51 @@ def job_view(task_id: str):
     return job
 
 
+def attach_progress(run: dict):
+    """Merge live per-task progress from the worker into a run payload."""
+    if not run or RUNNER is None:
+        return run
+    for task in run.get('tasks') or []:
+        if task.get('status') == 'running':
+            live = RUNNER.progress_for(task['id'])
+            if live:
+                task['progress'] = live
+    return run
+
+
+def attach_run_progress(runs: list):
+    """Add a `live` summary (fractional progress of running tasks) to run list rows."""
+    if not runs or RUNNER is None:
+        return runs
+    active = repo.running_tasks_by_run([run['id'] for run in runs])
+    for run in runs:
+        task_ids = active.get(run['id'])
+        if not task_ids:
+            continue
+        partial = 0.0
+        for task_id in task_ids:
+            live = RUNNER.progress_for(task_id)
+            if live and live.get('total'):
+                partial += min(1.0, max(0.0, (live.get('current') or 0) / live['total']))
+        run['live'] = {'running': len(task_ids), 'partial': round(partial, 4)}
+    return runs
+
+
 def bench_view(run_id: str):
     run = repo.get_run(run_id)
     if not run:
         return None
-    rows = [dict(instance=t['instance'], algorithm=t['algorithm'], label=t['label'], seed=t['seed'],
-                 activities=t['activities'], resources=t['resources'], known_best=t['known_best'],
-                 lower_bound=t['lower_bound'], makespan=t['makespan'], status=t['solver_status'],
-                 gap=t['gap'], elapsed=t['elapsed'], error=t['error']) for t in run['tasks']]
+    rows = []
+    for t in run['tasks']:
+        row = dict(instance=t['instance'], algorithm=t['algorithm'], label=t['label'], seed=t['seed'],
+                   activities=t['activities'], resources=t['resources'], known_best=t['known_best'],
+                   lower_bound=t['lower_bound'], makespan=t['makespan'], status=t['solver_status'],
+                   gap=t['gap'], elapsed=t['elapsed'], error=t['error'])
+        if t['status'] == 'running' and RUNNER:
+            live = RUNNER.progress_for(t['id'])
+            if live:
+                row['progress'] = live
+        rows.append(row)
     return dict(id=run['id'], set=run['dataset'], name=run['name'], algorithms=run['algorithms'],
                 seeds=run['seeds'], names=sorted({r['instance'] for r in rows}), status=run['status'],
                 done=run['done'], total=run['total'], created=run['created'], error=run['error'],
@@ -180,7 +221,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(dict(error=str(exc)), 400)
         if route == '/api/runs':
             kind = (query.get('kind') or [''])[0] or None
-            return self.send(dict(runs=repo.list_runs(qint(query, 'limit', 50, 1, 200), kind)))
+            return self.send(dict(runs=attach_run_progress(repo.list_runs(qint(query, 'limit', 50, 1, 200), kind))))
         if route.startswith('/api/runs/'):
             parts = route.split('/')
             run_id = parts[3]
@@ -191,7 +232,7 @@ class Handler(BaseHTTPRequestHandler):
                 label = run['dataset'] or run['name'] or run_id[:8]
                 return self.send_csv(runs_csv(run_id), f'rcpsp-run-{label}.csv')
             run['summary'] = repo.run_summary(run_id)
-            return self.send(run)
+            return self.send(attach_progress(run))
         if route == '/api/benchmarks':
             return self.send(dict(benchmarks=[bench_view(r['id']) for r in repo.list_runs(20, 'benchmark')]))
         if route.startswith('/api/benchmarks/'):

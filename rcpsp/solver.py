@@ -17,6 +17,7 @@ import json
 import random
 import sys
 
+from rcpsp import progress
 from rcpsp.engine.algorithms import ALGORITHMS
 
 
@@ -30,6 +31,7 @@ def solve(request):
     solver_fn = ALGORITHMS.get(algo_id)
     if solver_fn is None:
         raise ValueError(f'未知算法: {algo_id}')
+    progress.phase('prepare')
     return solver_fn(project, parameters, rng)
 
 

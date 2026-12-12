@@ -123,8 +123,11 @@ const TC = (() => {
       head.append(title, pill);
       const meta = document.createElement('small');
       meta.textContent = `${when(run.created)} · ${run.dataset || '内联'} · ${run.algorithms.length} 算法 × ${(run.seeds || []).length} 种子`;
+      const live = run.live || {};
+      const ratio = Math.min(1, ((run.done || 0) + (live.partial || 0)) / Math.max(1, run.total || 1));
+      if (live.running) meta.textContent += ` · ${Math.round(ratio * 100)}% · ${live.running} 个运行中`;
       const progress = document.createElement('span'); progress.className = 'run-progress';
-      const fill = document.createElement('i'); fill.style.width = pct(run.done, run.total) + '%';
+      const fill = document.createElement('i'); fill.style.width = (ratio * 100).toFixed(1) + '%';
       progress.append(fill);
       body.append(head, meta, progress);
       card.append(bar, body);
@@ -174,6 +177,46 @@ const TC = (() => {
       ['平均差距', avgGap === null ? '—' : avgGap.toFixed(2) + '%', best ? `最佳：${best.label}` : '相对已知最优'],
       ['平均耗时', avgTime === null ? '—' : avgTime.toFixed(2) + 's', run.total ? `并发 ${run.workers}` : '—'],
     ];
+  }
+
+  function fmtEta(seconds) {
+    if (seconds === null || seconds === undefined) return '—';
+    if (seconds < 60) return Math.max(1, Math.round(seconds)) + 's';
+    const minutes = Math.floor(seconds / 60);
+    return `${minutes}m${Math.round(seconds % 60)}s`;
+  }
+
+  function liveProgress(run) {
+    const tasks = run.tasks || [];
+    const total = Math.max(1, run.total || tasks.length || 1);
+    let done = 0, partial = 0, running = 0, sum = 0, counted = 0;
+    for (const t of tasks) {
+      if (['completed', 'failed', 'cancelled'].includes(t.status)) done++;
+      if (t.status === 'running') {
+        running++;
+        const p = t.progress;
+        if (p && p.total > 0 && p.current !== null && p.current !== undefined) {
+          partial += Math.min(1, p.current / p.total);
+        }
+      }
+      if (t.status === 'completed' && t.elapsed > 0) { sum += t.elapsed; counted++; }
+    }
+    const ratio = Math.min(1, (done + partial) / total);
+    const remaining = Math.max(0, total - done - partial);
+    let eta = counted ? (sum / counted) * remaining : null;
+    if (eta === null && running && run.started && ratio > 0.005) {
+      const elapsed = Date.now() / 1000 - run.started;
+      eta = Math.max(0, elapsed * (1 - ratio) / ratio);
+    }
+    return { ratio, done, total, running, eta };
+  }
+
+  function taskStateText(t) {
+    const p = t.progress;
+    const pctValue = p && p.total > 0 && p.current !== null && p.current !== undefined
+      ? Math.round(Math.min(1, p.current / p.total) * 100) : null;
+    if (t.status === 'running') return pctValue === null ? '运行中…' : `运行中 ${pctValue}%`;
+    return SOLVER[t.solver_status] || { queued: '排队中', running: '运行中', failed: '失败' }[t.status] || t.solver_status;
   }
 
   function renderDetail() {
@@ -227,18 +270,31 @@ const TC = (() => {
     }));
     box.append(kpiRow);
 
+    const live = liveProgress(run);
     const progress = document.createElement('div'); progress.className = 'tc-progress big';
-    const fill = document.createElement('div'); fill.className = 'bar'; fill.style.width = pct(run.done, run.total) + '%';
-    const label = document.createElement('span'); label.textContent = `${run.done}/${run.total}（${pct(run.done, run.total)}%）`;
+    const fill = document.createElement('div'); fill.className = 'bar';
+    fill.style.width = (live.ratio * 100).toFixed(1) + '%';
+    let progressText = `${live.done}/${live.total}（${Math.round(live.ratio * 100)}%）`;
+    if (live.running) progressText += ` · ${live.running} 个任务运行中`;
+    if (run.status === 'running' && live.eta !== null) progressText += ` · 约剩 ${fmtEta(live.eta)}`;
+    const label = document.createElement('span'); label.textContent = progressText;
     progress.append(fill, label);
     box.append(progress);
 
     const tasks = run.tasks || [];
     const done = tasks.filter(t => t.status === 'completed');
     if (!done.length) {
-      const empty = document.createElement('div'); empty.className = 'tc-empty small';
-      empty.innerHTML = `<span>⏳</span><p>${tasks.length ? '任务执行中，稍候自动刷新。' : '该实验没有任务记录。'}</p>`;
-      box.append(empty); return;
+      if (tasks.length) {
+        const heading = document.createElement('h3'); heading.className = 'tc-h'; heading.textContent = '任务进度';
+        box.append(heading, mkTable(['实例', '算法', '种子', '状态', '耗时'], tasks.slice(0, 200).map(t => [
+          (t.instance || '内联').replace(/\.sm$/, ''), t.label, t.seed, taskStateText(t),
+          t.elapsed === null || t.elapsed === undefined ? null : t.elapsed + 's'])));
+      } else {
+        const empty = document.createElement('div'); empty.className = 'tc-empty small';
+        empty.innerHTML = '<span>⏳</span><p>该实验没有任务记录。</p>';
+        box.append(empty);
+      }
+      return;
     }
 
     const h1 = document.createElement('h3'); h1.className = 'tc-h'; h1.textContent = '算法汇总';
@@ -266,8 +322,7 @@ const TC = (() => {
     box.append(h3);
     box.append(mkTable(['实例', '算法', '种子', '已知最优', '本次', '差距', '状态', '耗时', '错误'], tasks.slice(0, 200).map(t => [
       (t.instance || '内联').replace(/\.sm$/, ''), t.label, t.seed, t.known_best, t.makespan,
-      t.gap === null || t.gap === undefined ? null : t.gap + '%',
-      SOLVER[t.solver_status] || { queued: '排队中', running: '运行中', failed: '失败' }[t.status] || t.solver_status,
+      t.gap === null || t.gap === undefined ? null : t.gap + '%', taskStateText(t),
       t.elapsed === null || t.elapsed === undefined ? null : t.elapsed + 's', t.error])));
   }
 

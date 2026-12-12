@@ -41,6 +41,7 @@ from itertools import accumulate
 
 from rcpsp.engine.ga_framework import swap_mutation
 from rcpsp.engine.sgs import topological_order
+from rcpsp import progress
 
 
 # ── shared serial SGS decoder ────────────────────────────────────────────────
@@ -460,7 +461,8 @@ def dbga(project, params, rng):
                 dst_mk[k] = decs[bc][0]
                 dst_st[k] = decs[bc][1]
 
-    for _ in range(iteration_num):
+    for generation in range(iteration_num):
+        progress.advance(generation + 1, iteration_num)
         # GA_iteration: update the right population first (children of left
         # parents, backward-decoded), then the left one.
         ga_update(lcode, slmk, slst, rcode, srmk, srst, True)
@@ -808,7 +810,9 @@ def hga(project, params, rng):
         return children
 
     # ---- phase 1: global GA (evolution_first + iteration_time_1 rounds) ---
-    for _ in range(1 + it1):
+    total_rounds = max(1, (1 + it1) + it2)
+    for generation in range(1 + it1):
+        progress.advance(generation, total_rounds)
         thr = 0.75 + rng.randrange(16) / 100.0    # peak_judge ∈ [0.75, 0.91)
         children = breed(indivs, pop_size, pop_size // 2, thr)
         for c in children:
@@ -832,7 +836,8 @@ def hga(project, params, rng):
     pairs = max(0, (pop_size - neighbor_size) // 2)
     # The C++ never updates its result after the_two_phase; phase 2 is
     # tracked here too.
-    for _ in range(it2):
+    for generation in range(it2):
+        progress.advance(1 + it1 + generation, total_rounds)
         thr = 0.75 + rng.randrange(16) / 100.0
         children = breed(pop2, neighbor_size, pairs, thr)
         for c in children:

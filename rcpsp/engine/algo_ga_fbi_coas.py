@@ -26,6 +26,7 @@ from heapq import heapify, heappop, heappush
 
 from rcpsp.engine.sgs import serial_sgs_decode, successors_of, topological_order
 from rcpsp.engine.ga_framework import two_point_ox
+from rcpsp import progress
 
 
 # ── GA_FBI ───────────────────────────────────────────────────────────────────
@@ -261,7 +262,8 @@ def ga_fbi(project, params, rng):
     for ind in range(pop):          # first_schedule_generation: decode everyone
         decode(ind)
     evolution()                     # first evolution
-    for _ in range(iteration_num):  # iteration loop
+    for generation in range(iteration_num):  # iteration loop
+        progress.advance(generation + 1, iteration_num)
         # schedule_generation: re-decode the worse 85% (rank positions >= elite)
         for pos in range(elite_cnt, pop):
             decode(rank[pos])
@@ -622,7 +624,8 @@ def coas(project, params, rng):
     eval_counter = 0
     cycle_time = 0
 
-    for _ in range(iteration_num):
+    for generation in range(iteration_num):
+        progress.advance(generation + 1, iteration_num)
         cycle_time += 1
         if cycle_time == 50 and len(fit0) >= 50 and len(fit1) >= 50:
             # C++ 50-cycle adaptation of which sub-algorithm runs; guarded

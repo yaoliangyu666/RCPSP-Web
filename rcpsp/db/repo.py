@@ -339,6 +339,19 @@ def recent_solve_tasks(limit: int = 40) -> list:
         return [task.to_dict() for task in s.scalars(stmt)]
 
 
+def running_tasks_by_run(run_ids) -> dict:
+    """运行中任务的 {run_id: [task_id...]}，一次查询供列表接口合并实时进度。"""
+    if not run_ids:
+        return {}
+    with session() as s:
+        rows = s.execute(select(Task.run_id, Task.id)
+                         .where(Task.run_id.in_(run_ids), Task.status == 'running'))
+        out: dict = {}
+        for run_id, task_id in rows:
+            out.setdefault(run_id, []).append(task_id)
+        return out
+
+
 def running_task_ids(run_id: str) -> list:
     """取消实验前先记下正在跑的任务，供调用方杀掉对应子进程。"""
     with session() as s:

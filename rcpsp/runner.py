@@ -10,8 +10,10 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import uuid
 
 from rcpsp.catalog import ROOT, SOLVER, catalog
 from rcpsp.db import repo
@@ -37,18 +39,39 @@ def project_for(run: dict, task: dict):
 
 
 def solve_once(project: dict, params: dict, seed: int, algorithm: str, timeout: int,
-               register=None, task_id: str = ''):
-    """Run solver.py in a subprocess. Returns (result, error)."""
+               register=None, task_id: str = '', progress_hook=None):
+    """Run solver.py in a subprocess. Returns (result, error).
+
+    While the child runs, its progress file is polled and forwarded to
+    ``progress_hook(task_id, data)`` so the UI can show generations / time budget.
+    """
     payload = dict(project=project, parameters=params, seed=seed, algorithm=algorithm,
                    index=(SPECS.get(algorithm) or {}).get('index'))
     process = None
     started = time.time()
+    progress_file = os.path.join(tempfile.gettempdir(),
+                                 f'rcpsp-progress-{task_id or uuid.uuid4().hex}.json')
+    stop = threading.Event()
+    watcher = None
     try:
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+        env = dict(os.environ)
+        env['RCPSP_PROGRESS_FILE'] = progress_file
         process = subprocess.Popen([sys.executable, '-m', SOLVER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, cwd=ROOT, env=dict(os.environ), creationflags=flags)
+                                   stderr=subprocess.PIPE, cwd=ROOT, env=env, creationflags=flags)
         if register:
             register(task_id, process)
+        if progress_hook:
+            def watch():
+                while not stop.wait(0.3):
+                    try:
+                        with open(progress_file, encoding='utf-8') as handle:
+                            data = json.load(handle)
+                    except (OSError, ValueError):
+                        continue
+                    progress_hook(task_id, data)
+            watcher = threading.Thread(target=watch, name=f'rcpsp-progress-{task_id[:8]}', daemon=True)
+            watcher.start()
         out, err = process.communicate(json.dumps(payload).encode('utf-8'), timeout=timeout)
         if process.returncode:
             detail = err.decode('utf-8', errors='replace')[-600:]
@@ -76,6 +99,13 @@ def solve_once(project: dict, params: dict, seed: int, algorithm: str, timeout: 
     except Exception as exc:
         return None, str(exc)
     finally:
+        stop.set()
+        if watcher:
+            watcher.join(timeout=1)
+        try:
+            os.unlink(progress_file)
+        except OSError:
+            pass
         if register:
             register(task_id, None)
 
@@ -86,6 +116,7 @@ class Runner:
         self.stop = threading.Event()
         self.threads: list = []
         self.processes: dict = {}
+        self.progress: dict = {}
         self.lock = threading.Lock()
 
     def register(self, task_id: str, process):
@@ -104,6 +135,25 @@ class Runner:
             except OSError:
                 pass
 
+    def set_progress(self, task_id: str, data: dict):
+        if not task_id or not isinstance(data, dict):
+            return
+        with self.lock:
+            self.progress[task_id] = {'phase': data.get('phase') or 'solve',
+                                      'current': data.get('current'),
+                                      'total': data.get('total'),
+                                      'unit': data.get('unit') or 'gen',
+                                      'updated': time.time()}
+
+    def clear_progress(self, task_id: str):
+        with self.lock:
+            self.progress.pop(task_id, None)
+
+    def progress_for(self, task_id: str):
+        with self.lock:
+            data = self.progress.get(task_id)
+            return dict(data) if data else None
+
     def start(self):
         for index in range(self.workers):
             thread = threading.Thread(target=self._loop, name=f'rcpsp-worker-{index}', daemon=True)
@@ -118,6 +168,7 @@ class Runner:
                     process.kill()
                 except OSError:
                     pass
+            self.progress.clear()
 
     def _loop(self):
         while not self.stop.is_set():
@@ -132,6 +183,13 @@ class Runner:
             self.execute(task)
 
     def execute(self, task: dict):
+        self.set_progress(task['id'], {'phase': 'prepare'})
+        try:
+            self._execute(task)
+        finally:
+            self.clear_progress(task['id'])
+
+    def _execute(self, task: dict):
         run = repo.get_run(task['run_id'], with_tasks=False)
         started = time.time()
         if run is None:
@@ -142,6 +200,8 @@ class Runner:
             repo.finish_task(task['id'], status='failed', error=f"算法不可用：{task['algorithm']}")
             repo.refresh_run(run['id'])
             return
+        if run['status'] == 'queued':
+            repo.refresh_run(run['id'])
         try:
             project = project_for(run, task)
         except Exception as exc:
@@ -149,7 +209,8 @@ class Runner:
             repo.refresh_run(run['id'])
             return
         result, error = solve_once(project, task['parameters'] or {}, task['seed'], task['algorithm'],
-                                   run['timeout'], register=self.register, task_id=task['id'])
+                                   run['timeout'], register=self.register, task_id=task['id'],
+                                   progress_hook=self.set_progress)
         elapsed = round(time.time() - started, 2)
         if error:
             current = repo.get_task(task['id']) or {}

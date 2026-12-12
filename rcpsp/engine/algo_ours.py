@@ -23,6 +23,7 @@ CP-SAT 结果错位映射与硬编码 4 个资源约束、精确搜索复用过�
 """
 
 from rcpsp.engine.sgs import successors_of, topological_order
+from rcpsp import progress
 
 _INF = float('inf')
 
@@ -596,6 +597,7 @@ def ours(project, params, rng):
     best_right = 0
 
     for _it in range(iteration_num):
+        progress.advance(_it + 1, iteration_num)
         # update_right：左种群峰值 → 交叉/突变 → 逆向解码 → 更新右种群
         lpeaks, lvals = peak_caculate(lcodes, lstarts, lmks)
         evolution(lcodes, lstarts, lmks, lpeaks, lvals, True, rcodes, rstarts, rmks)

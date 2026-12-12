@@ -12,6 +12,9 @@ from rcpsp.engine.ga_framework import (
     two_point_ox, swap_mutation, rank_population, elitist_selection
 )
 from rcpsp.engine.algo_ga_variants import ga_rk, ga_adapt, ga_list_fbi
+from rcpsp import progress
+import threading
+import time
 
 try:
     from ortools.sat.python import cp_model  # noqa: F401
@@ -185,7 +188,8 @@ def ga_list(project, params, rng):
     curve.append(best_makespan)
 
     # Remaining iterations
-    for _ in range(iterations):
+    for generation in range(iterations):
+        progress.advance(generation + 1, iterations)
         pop, makespan, starts = evolve_and_select(pop, False)
         if makespan < best_makespan:
             best_makespan = makespan
@@ -253,7 +257,21 @@ def ortools_solve(project, params, rng):
     solver.parameters.num_search_workers = 8
     solver.parameters.log_search_progress = False
 
-    status = solver.Solve(model)
+    stop = threading.Event()
+
+    def _tick():
+        began = time.monotonic()
+        while not stop.wait(0.4):
+            elapsed = round(time.monotonic() - began, 1)
+            progress.report('search', elapsed, round(float(time_limit), 1), unit='sec', force=True)
+
+    ticker = threading.Thread(target=_tick, daemon=True)
+    ticker.start()
+    try:
+        status = solver.Solve(model)
+    finally:
+        stop.set()
+        ticker.join(timeout=1)
 
     if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         starts = [solver.Value(starts_vars[i]) for i in range(n)]

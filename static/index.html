@@ -8,7 +8,7 @@
 <main id="workspace"><header><div class="breadcrumb">工作空间 <span>/</span> 调度工作台</div><div class="connection"><span class="dot" id="connectionDot"></span><span id="connection">连接中</span></div></header>
 <section class="heading"><div><div class="eyebrow">RESOURCE-CONSTRAINED PROJECT SCHEDULING</div><h1>让每一份资源，恰到其时<span>。</span></h1><p>配置项目与算法，探索更高效的执行计划。</p></div><button class="button secondary" id="exportJson" disabled>↓ 导出结果</button></section>
 <div class="notice" id="engineNotice" hidden></div>
-<section class="metrics" aria-label="项目概览"><article><span>项目活动</span><strong id="activityCount">—</strong><small>包含虚拟起点与终点</small></article><article><span>资源种类</span><strong id="resourceCount">—</strong><small id="resourceCapacity">等待加载数据</small></article><article><span>当前最好工期</span><strong><span id="makespan">—</span><em>时间单位</em></strong><small id="bound">求解后展示可行方案</small></article><article><span>计算用时</span><strong><span id="elapsed">—</span><em>秒</em></strong><small id="metricStatus">尚未开始计算</small></article></section>
+<section class="metrics" aria-label="项目概览"><article><span>项目活动</span><strong id="activityCount">—</strong><small>包含虚拟起点与终点</small></article><article><span>资源种类</span><strong id="resourceCount">—</strong><small id="resourceCapacity">等待加载数据</small></article><article><span>当前最好工期</span><strong><span id="makespan">—</span><em>时间单位</em></strong><small id="bound">求解后展示可行方案</small></article><article><span>计算用时</span><strong><span id="elapsed">—</span><em>秒</em></strong><small id="metricStatus">尚未开始计算</small><div class="metric-progress" id="jobProgress" hidden><i id="jobProgressFill"></i></div></article></section>
 <div class="workspace-grid"><section class="panel configuration">
 <div class="panel-heading"><h2>求解配置</h2><span class="step">01 — SETUP</span></div>
 <div class="cfg-block">
@@ -96,7 +96,7 @@
 <div class="help-steps">
 <div class="help-step"><span>1</span><div><strong>准备数据</strong><p>点「＋ 生成示例项目」自选活动数与资源数；或「浏览测试集」挑 PSPLIB 基准实例；也可以在「项目数据」里粘贴 TXT / .sm 文本。左侧文件卡会显示活动数、资源数与工期下界。</p></div></div>
 <div class="help-step"><span>2</span><div><strong>选择算法</strong><p>16 个算法全部可用；OR-Tools · CP-SAT 为精确求解（可选依赖）。算法需要调参时点右侧「参数设置」弹出编辑，随机种子在下方，相同种子可复现结果。</p></div></div>
-<div class="help-step"><span>3</span><div><strong>求解与查看</strong><p>结果页分五个标签：甘特图（红框为关键链，条形可拖拽微调）、资源占用、活动明细、基准跑批、运行记录；支持导出 JSON / CSV。</p></div></div>
+<div class="help-step"><span>3</span><div><strong>求解与查看</strong><p>结果页分五个标签：甘特图（红框为关键链，条形可拖拽微调）、资源占用、活动明细、基准跑批、运行记录；支持导出 JSON / CSV。求解时「计算用时」卡片底部显示代数进度与预计剩余时间。</p></div></div>
 </div>
 <div class="help-callout">批量对比请用侧边栏「测试中心」：实例 × 算法 × 种子一次跑完，汇总表、收敛曲线与 CSV 都在那里。</div>
 </div>

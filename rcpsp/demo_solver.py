@@ -3,6 +3,8 @@ import json
 import random
 import sys
 
+from rcpsp import progress
+
 
 def solve(p, params, seed):
     rng = random.Random(seed)
@@ -34,6 +36,7 @@ def solve(p, params, seed):
     size, iterations = params['pop_size'], params['iteration_num']
     pop = [repair(rng.sample(range(n), n)) for _ in range(size)]
     for generation in range(iterations+1):
+        progress.advance(generation, iterations + 1)
         ranked = sorted((decode(order)[0], order) for order in pop)
         score, order = ranked[0]
         if generation == iterations:
