@@ -528,3 +528,22 @@ h1{font-size:24px;margin:8px 0}
 .confirm-actions .button{width:auto;padding:9px 18px;font-size:11px}
 #confirmDialog .button.danger{background:#a0432a;border-color:#a0432a;color:#fff}
 #confirmDialog .button.danger:hover{background:#8a3722}
+/* ── 表单对齐与留白：标签/控件同基线，下拉与输入框同款 ── */
+.field>input,.field>select,.field>textarea{margin-top:8px}
+select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1.2 5 5.2 9 1.2' fill='none' stroke='%237e9488' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:28px}
+select::-ms-expand{display:none}
+#workspace .configuration select{padding-right:28px}
+#testcenter .tc-form .field{display:flex;flex-direction:column;gap:6px;margin-bottom:0}
+#testcenter .tc-form .field>input,#testcenter .tc-form .field>select{margin-top:0;width:100%;min-width:0}
+#testcenter .tc-form .tc-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#testcenter .tc-form{justify-content:flex-start;gap:12px;overflow:auto;align-self:start;max-height:100%}
+#testcenter .tc-form .panel-heading{margin-bottom:0}
+#testcenter .tc-form .section-label{margin:0}
+#testcenter .tc-form .algo-chips{margin:0}
+#testcenter .tc-form .tc-advanced{padding:6px 10px;margin-bottom:0}
+#testcenter .tc-form .tc-advanced .field{margin-bottom:6px}
+#testcenter .tc-form .tc-advanced .field:last-child{margin-bottom:0}
+#testcenter .tc-form .tc-advanced summary{padding:1px 0;line-height:1.6}
+#testcenter .tc-form .tc-submit{margin-top:0;padding-top:12px;border-top:1px solid var(--line)}
+#testcenter .tc-form select{padding-right:28px}
+
