@@ -148,7 +148,11 @@ const TC = (() => {
       return;
     }
     const focus = opts.focus !== false;
-    st.current = await api('/api/runs/' + id);
+    const light = opts.poll === true;
+    st.current = await api('/api/runs/' + id + (light ? '?curves=0' : ''));
+    if (light && !['queued', 'running'].includes(st.current.status)) {
+      st.current = await api('/api/runs/' + id);
+    }
     if (focus) showPane('detail');
     if (st.tab === 'detail') renderDetail();
     clearTimeout(st.timer);
@@ -229,6 +233,7 @@ const TC = (() => {
     }
     const badge = $('tcDetailStatus');
     $('tcDetailTitle').textContent = run.name || run.id.slice(0, 8);
+    $('tcDetailTitle').title = run.name || run.id;
     badge.textContent = STATUS[run.status] || run.status;
     badge.className = 'badge ' + (run.status === 'completed' ? '' : run.status === 'failed' ? 'error' : 'neutral');
 
@@ -247,7 +252,7 @@ const TC = (() => {
     const del = document.createElement('button');
     del.className = 'button secondary mini danger'; del.textContent = '🗑 删除';
     del.onclick = handle(async () => {
-      if (!confirm('删除该实验及其全部任务记录？')) return;
+      if (!await askConfirm({ title: '删除实验', message: '将删除该实验及其全部任务记录，操作不可撤销。', confirmText: '删除实验' })) return;
       await api(`/api/runs/${run.id}/delete`, {});
       st.current = null; renderDetail(); await loadRuns(); await loadStats();
     });

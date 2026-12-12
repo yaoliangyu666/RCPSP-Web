@@ -7,6 +7,7 @@ worker 线程从数据库领取任务、起子进程求解、复核结果并写�
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from rcpsp.domain import parse_any, validate_result
 from rcpsp import instances as dataset
 
 SPECS = {s['id']: s for s in catalog()}
+LOG = logging.getLogger('rcpsp.runner')
 
 
 def project_for(run: dict, task: dict):
@@ -184,10 +186,13 @@ class Runner:
 
     def execute(self, task: dict):
         self.set_progress(task['id'], {'phase': 'prepare'})
+        started = time.time()
+        LOG.info('task %s start algorithm=%s run=%s', task['id'][:8], task['algorithm'], task['run_id'][:8])
         try:
             self._execute(task)
         finally:
             self.clear_progress(task['id'])
+            LOG.info('task %s finished in %.2fs', task['id'][:8], time.time() - started)
 
     def _execute(self, task: dict):
         run = repo.get_run(task['run_id'], with_tasks=False)

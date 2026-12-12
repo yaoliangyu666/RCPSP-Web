@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install runtime deps
+        run: pip install 'SQLAlchemy>=2.0,<3' 'PyMySQL[rsa]>=1.1'
+
+      - name: Unit and API tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Static UI checks
+        run: python scripts/check_ui.py
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: JS syntax
+        run: |
+          node --check static/app.js
+          node --check static/testcenter.js

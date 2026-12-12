@@ -6,11 +6,14 @@ MySQL（rcpsp 库）或指定的 SQLite 文件，服务重启后实验记录仍�
 """
 import argparse
 import json
+import logging
 import sys
 import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from rcpsp.catalog import catalog, validate_request
@@ -28,6 +31,22 @@ TERMINAL = ('completed', 'failed', 'cancelled')
 RUNNER: Runner | None = None
 LOCK = threading.RLock()
 STATUS_TEXT = {'optimal': '已证明最优', 'feasible': '可行解', 'heuristic': '启发式'}
+LOG = logging.getLogger('rcpsp')
+
+
+def setup_logging():
+    """File logging with rotation; falls back to stderr when the directory is read-only."""
+    if LOG.handlers:
+        return
+    LOG.setLevel(logging.INFO)
+    formatter = logging.Formatter('%(asctime)s %(levelname)s [%(threadName)s] %(message)s')
+    try:
+        handler = RotatingFileHandler(Path(__file__).resolve().parents[1] / 'rcpsp-web.log',
+                                      maxBytes=2_000_000, backupCount=3, encoding='utf-8')
+    except OSError:
+        handler = logging.StreamHandler()
+    handler.setFormatter(formatter)
+    LOG.addHandler(handler)
 
 
 def qint(query, key, default, low, high):
@@ -189,6 +208,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:
+            LOG.exception('%s %s failed', self.command, self.path)
             self.send(dict(error=f'服务内部错误：{type(exc).__name__}: {exc}'), 500)
 
     def route_get(self):
@@ -231,6 +251,9 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) > 4 and parts[4] == 'csv':
                 label = run['dataset'] or run['name'] or run_id[:8]
                 return self.send_csv(runs_csv(run_id), f'rcpsp-run-{label}.csv')
+            if (query.get('curves') or ['1'])[0] == '0':
+                for task in run.get('tasks') or []:
+                    task['curve'] = []
             run['summary'] = repo.run_summary(run_id)
             return self.send(attach_progress(run))
         if route == '/api/benchmarks':
@@ -368,6 +391,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:
+            LOG.exception('%s %s failed', self.command, self.path)
             return self.send(dict(error=f'服务内部错误：{type(exc).__name__}: {exc}'), 500)
 
 
@@ -381,9 +405,11 @@ def main():
     parser.add_argument('--db-url', default=None,
                         help='数据库连接串，例如 mysql+pymysql://用户:密码@127.0.0.1:3306/rcpsp')
     args = parser.parse_args()
+    setup_logging()
     try:
         repo.init(args.db_url or args.db)
     except Exception as exc:
+        LOG.exception('database init failed')
         print(f'数据库连接失败：{exc}', file=sys.stderr)
         print('请检查 rcpsp/db/config.local.json（可从 config.example.json 复制并填写），'
               '或改用环境变量 RCPSP_DB_URL / 启动参数 --db-url。'
@@ -394,6 +420,7 @@ def main():
     RUNNER.start()
     server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
     url = f'http://127.0.0.1:{args.port}'
+    LOG.info('start port=%s workers=%s db=%s', args.port, args.workers, repo.db_url())
     print(f'RCPSP Web: {url}', flush=True)
     print(f'Engine: pure Python · workers={args.workers} · db={repo.db_url()}', flush=True)
     if args.open:
@@ -403,6 +430,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        LOG.info('server stopped')
         RUNNER.shutdown()
         server.server_close()
 

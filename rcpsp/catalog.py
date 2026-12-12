@@ -7,28 +7,29 @@ from rcpsp.engine.algorithms import ALGORITHMS
 ROOT = Path(__file__).resolve().parents[1]
 SOLVER = 'rcpsp.solver'
 
-def field(key, label, default, low, high, step=1):
-    return dict(key=key, label=label, default=default, min=low, max=high, step=step)
+def field(key, label, default, low, high, step=1, short=None):
+    return dict(key=key, label=label, default=default, min=low, max=high, step=step,
+                short=short or label)
 
-POP = field('pop_size', '种群规模', 40, 4, 50, 2)
-ITER = field('iteration_num', '迭代次数 / 调度生成次数', 25, 1, 10000)
-MUT = field('mutation_pro', '突变概率', .05, 0, 1, .01)
+POP = field('pop_size', '种群规模', 40, 4, 50, 2, short='种群')
+ITER = field('iteration_num', '迭代次数 / 调度生成次数', 25, 1, 10000, short='迭代')
+MUT = field('mutation_pro', '突变概率', .05, 0, 1, .01, short='变异')
 SPECS = [
-    ('ours',     'Ours · 峰值进化算法',         0,  [POP, ITER, field('mutation_pr','突变概率',.05,0,1,.01), field('mutation_num','突变次数',3,1,10), field('child_num','孩子个数',2,2,2), field('search_time','精确搜索时间（秒）',0,0,60,.1)]),
+    ('ours',     'Ours · 峰值进化算法',         0,  [POP, ITER, field('mutation_pr','突变概率',.05,0,1,.01,short='变异'), field('mutation_num','突变次数',3,1,10,short='变异次'), field('child_num','孩子个数',2,2,2,short='子代'), field('search_time','精确搜索时间（秒）',0,0,60,.1,short='搜索')]),
     ('serial',   '串行调度 · 单次',              1,  []),
     ('parallel', '并行调度 · 单次',              2,  []),
-    ('ortools',  'OR-Tools · CP-SAT',            3,  [field('time','搜索时间（秒）',5,.1,60,.1)]),
+    ('ortools',  'OR-Tools · CP-SAT',            3,  [field('time','搜索时间（秒）',5,.1,60,.1,short='搜索')]),
     ('ga_list',  'GA-List',                      4,  [POP, ITER, MUT]),
     ('ga_rk',    'GA-Rk',                        5,  [POP, ITER, MUT]),
     ('ga_adapt', 'GA-Adapt',                     6,  [POP, ITER, MUT]),
     ('ga_list_fbi', 'GA-List-FBI',              7,  [POP, ITER, MUT]),
     ('dbga',     'DBGA',                         8,  [POP, ITER]),
-    ('hga',      'HGA',                          9,  [POP, field('neighbor_size','第二阶段种群',30,4,50,2), field('iteration_time_1','第一阶段迭代',3,1,1000), field('iteration_time_2','第二阶段迭代',3,1,1000), MUT]),
+    ('hga',      'HGA',                          9,  [POP, field('neighbor_size','第二阶段种群',30,4,50,2,short='邻域'), field('iteration_time_1','第一阶段迭代',3,1,1000,short='阶段1'), field('iteration_time_2','第二阶段迭代',3,1,1000,short='阶段2'), MUT]),
     ('aia',      'AIA',                         10,  [POP, ITER]),
     ('gans',     'GANS',                        11,  [ITER]),
     ('asce',     'ASCE',                        12,  [POP, ITER]),
     ('ga_fbi',   'GA-FBI',                      13,  [ITER]),
-    ('coas',     'COAs',                        14,  [field('pop_size','种群规模',20,4,50,2), ITER]),
+    ('coas',     'COAs',                        14,  [field('pop_size','种群规模',20,4,50,2,short='种群'), ITER]),
     ('demo_ga',  '演示 GA（独立 Python 实现）',  None, [POP, ITER, MUT]),
 ]
 

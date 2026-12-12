@@ -15,20 +15,20 @@
 <div class="cfg-label">项目数据<span id="validBadge" class="badge">待校验</span></div>
 <div class="file-card"><span class="file-icon">▤</span><div><strong id="fileName">示例项目</strong><small id="fileInfo">加载中…</small></div><button id="editData" class="text-button">编辑</button></div>
 <div class="button-pair"><button class="button secondary" id="generateButton">＋ 生成示例项目</button><button class="button secondary" id="openInstances">▦ 浏览测试集</button></div>
-<div class="cfg-links"><button id="originalExample" class="text-button original-link">原工程 data.txt ↗</button><button id="psplibExample" class="text-button original-link">j30 基准实例 ↗</button></div>
 </div>
 <div class="cfg-block cfg-algo">
 <div class="cfg-label">求解算法<span class="cfg-count" id="algorithmCount"></span></div>
 <select id="algorithm"></select>
-<div class="cfg-algo-foot"><p class="cfg-meta" id="algorithmDescription"></p><button type="button" class="text-button cfg-param-btn" id="openParams" disabled>参数设置</button></div>
+<div class="cfg-algo-foot"><p class="cfg-meta" id="algorithmDescription"></p><button type="button" class="text-button cfg-param-btn" id="openParams" disabled>参数与种子</button></div>
 </div>
-<div class="cfg-block">
-<div class="seed-line"><span>随机种子</span><input id="seed" type="number" min="0" max="2147483647" value="42" step="1"><button type="button" id="seedDice" class="dice" title="换一个种子" aria-label="换一个种子">⟳</button></div>
+<div class="cfg-recent">
+<div class="cfg-recent-head"><strong>最近求解</strong><button type="button" class="text-button" id="recentAll">运行历史 ↗</button></div>
+<div id="recentList" class="cfg-recent-list"><p class="cfg-recent-empty">还没有求解记录</p></div>
 </div>
 <div class="cfg-run">
 <button class="button primary run" id="runButton" disabled>▶ 开始求解</button>
 <button class="button secondary run" id="cancelButton" hidden>■ 停止计算</button>
-<p class="config-foot">结果将自动校验前驱与资源约束</p>
+<p class="config-foot">Ctrl+Enter 开始求解 · 结果自动校验前驱与资源</p>
 </div>
 </section>
 <section class="panel results"><div class="panel-heading"><h2>调度结果</h2><span id="statusBadge" class="badge neutral">等待求解</span></div><div class="result-toolbar"><div class="tabs" role="tablist"><button role="tab" aria-selected="true" data-tab="gantt" class="selected">甘特图</button><button role="tab" aria-selected="false" data-tab="resources">资源占用</button><button role="tab" aria-selected="false" data-tab="table">活动明细</button><button role="tab" aria-selected="false" data-tab="bench">基准跑批</button><button role="tab" aria-selected="false" data-tab="log">运行记录</button></div><button class="text-button" id="exportCsv" disabled>下载 CSV ↓</button></div><div class="chart-heading"><div><strong id="chartTitle">项目执行计划</strong><p id="chartSubtitle">完成求解后，查看每个活动的开始与结束时间</p></div><div class="chart-tools"><span id="feasible" hidden>✓ 约束校验通过</span><span class="zoom-controls" title="甘特图横向缩放"><button class="text-button" id="zoomOut" aria-label="缩小">−</button><button class="text-button" id="zoomIn" aria-label="放大">＋</button><button class="text-button" id="zoomFit">适应宽度</button></span></div></div><div id="empty" class="empty-state"><div class="empty-chart"><i></i><i></i><i></i><i></i></div><h3>一份更好的计划，从这里开始</h3><p>导入项目，选择算法，然后点击「开始求解」。</p><span>活动时间线 · 资源分配 · 可行性校验</span></div><div id="gantt" class="chart-container" hidden></div><div id="resources" class="chart-container" hidden></div><div id="table" class="chart-container" hidden></div><div id="bench" class="chart-container" hidden></div><div id="log" class="chart-container log-pane" hidden><div class="log-toolbar"><span id="logCount">0 条记录</span><button class="text-button" id="openHistory">运行历史 ↗</button></div><div id="logs" role="log" aria-live="polite"></div></div><div class="results-footer"><span id="resultSource">尚无计算结果</span><span>时间单位与输入数据保持一致</span></div></section></div>
@@ -94,8 +94,8 @@
 <div class="help-body">
 <div class="help-pane" id="helpStartPane">
 <div class="help-steps">
-<div class="help-step"><span>1</span><div><strong>准备数据</strong><p>点「＋ 生成示例项目」自选活动数与资源数；或「浏览测试集」挑 PSPLIB 基准实例；也可以在「项目数据」里粘贴 TXT / .sm 文本。左侧文件卡会显示活动数、资源数与工期下界。</p></div></div>
-<div class="help-step"><span>2</span><div><strong>选择算法</strong><p>16 个算法全部可用；OR-Tools · CP-SAT 为精确求解（可选依赖）。算法需要调参时点右侧「参数设置」弹出编辑，随机种子在下方，相同种子可复现结果。</p></div></div>
+<div class="help-step"><span>1</span><div><strong>准备数据</strong><p>点「＋ 生成示例项目」自选活动数与资源数；或「浏览测试集」挑 PSPLIB 基准实例（点卡片即载入求解配置，不会自动求解）；也可以在「项目数据」里粘贴 TXT / .sm 文本。左侧文件卡会显示活动数、资源数与工期下界。</p></div></div>
+<div class="help-step"><span>2</span><div><strong>选择算法</strong><p>16 个算法全部可用；OR-Tools · CP-SAT 为精确求解（可选依赖）。算法需要调参或改随机种子时，点右侧「参数与种子」弹出编辑；相同种子可复现结果。</p></div></div>
 <div class="help-step"><span>3</span><div><strong>求解与查看</strong><p>结果页分五个标签：甘特图（红框为关键链，条形可拖拽微调）、资源占用、活动明细、基准跑批、运行记录；支持导出 JSON / CSV。求解时「计算用时」卡片底部显示代数进度与预计剩余时间。</p></div></div>
 </div>
 <div class="help-callout">批量对比请用侧边栏「测试中心」：实例 × 算法 × 种子一次跑完，汇总表、收敛曲线与 CSV 都在那里。</div>
@@ -144,10 +144,15 @@
 <div class="help-foot"><span>RCPSP Web · 纯 Python 引擎</span><span>更多细节见 使用说明.md</span></div>
 </dialog>
 <dialog id="paramDialog" aria-labelledby="paramTitle">
-<div class="dialog-head"><div><h2 id="paramTitle">算法参数</h2><p class="dialog-sub" id="paramSub">—</p></div><form method="dialog"><button class="close" aria-label="关闭">×</button></form></div>
-<div class="param-body"><div id="parameters" class="parameter-grid param-grid"></div></div>
-<div class="param-foot"><button type="button" class="text-button" id="paramReset">恢复默认值</button><button type="button" class="button primary" id="paramDone">完成</button></div>
+<div class="dialog-head"><div><h2 id="paramTitle">算法参数与种子</h2><p class="dialog-sub" id="paramSub">—</p></div><form method="dialog"><button class="close" aria-label="关闭">×</button></form></div>
+<div class="param-body"><div id="parameters" class="parameter-grid param-grid"></div>
+<div class="param-seed">
+<div class="seed-line"><span>随机种子</span><input id="seed" type="number" min="0" max="2147483647" value="42" step="1"><button type="button" id="seedDice" class="dice" title="换一个种子" aria-label="换一个种子">⟳</button></div>
+<small class="field-range">相同种子可复现结果；换种子会探索不同的随机方案</small>
+</div></div>
+<div class="param-foot"><button type="button" class="text-button" id="paramReset">恢复默认参数</button><button type="button" class="button primary" id="paramDone">完成</button></div>
 </dialog>
-<dialog id="instanceDialog" aria-labelledby="instTitle"><div class="dialog-head"><div><h2 id="instTitle">PSPLIB 标准测试集</h2><p class="dialog-sub" id="instanceHint">正在索引实例…</p></div><form method="dialog"><button class="close" aria-label="关闭">×</button></form></div><div class="instance-toolbar"><div class="set-tabs" id="setTabs"></div><div class="instance-filters"><input id="instanceSearch" type="search" placeholder="按编号过滤，如 j3010 或 _7" autocomplete="off" aria-label="按编号过滤"><select id="instanceSort" aria-label="排序"><option value="id">按编号</option><option value="known">按已知最优</option><option value="size">按活动数</option></select></div></div><div id="instanceList" class="instance-list"></div><div class="bench-panel"><div class="bench-panel-head"><div><strong>批量基准跑批</strong><span>勾选卡片右上角加入队列</span></div><span id="benchSelCount" class="bench-count">已选 0 个</span></div><div id="benchAlgos" class="algo-chips"></div><div class="bench-bar"><label class="bench-budget">每实例预算 <input id="benchBudget" type="number" min="1" max="60" value="3" step="1"> 秒</label><div class="bench-actions"><button class="text-button" id="benchClear">清空选择</button><button class="button primary" id="benchStart" disabled>▷ 开始基准跑批</button></div></div></div></dialog>
-<dialog id="historyDialog" aria-labelledby="histTitle"><form method="dialog"><div class="panel-heading"><h2 id="histTitle">运行历史</h2><button class="close" aria-label="关闭">×</button></div></form><p class="field-help">最近 60 条已完成记录，服务重启后仍可回看；点击任意一条恢复当时的项目与结果。</p><div id="historyList" class="history-list"></div></dialog>
+<dialog id="instanceDialog" aria-labelledby="instTitle"><div class="dialog-head"><div><h2 id="instTitle">PSPLIB 标准测试集</h2><p class="dialog-sub" id="instanceHint">正在索引实例…</p></div><form method="dialog"><button class="close" aria-label="关闭">×</button></form></div><div class="instance-toolbar"><div class="set-tabs" id="setTabs"></div><div class="instance-filters"><input id="instanceSearch" type="search" placeholder="按编号过滤，如 j3010 或 _7" autocomplete="off" aria-label="按编号过滤"><select id="instanceSort" aria-label="排序"><option value="id">按编号</option><option value="known">按已知最优</option><option value="size">按活动数</option></select></div></div><div id="instanceList" class="instance-list"></div><details class="bench-panel"><summary class="bench-panel-head"><div><strong>批量基准跑批（可选）</strong><span>勾选卡片右上角加入队列</span></div><span id="benchSelCount" class="bench-count">已选 0 个</span></summary><div id="benchAlgos" class="algo-chips"></div><div class="bench-bar"><label class="bench-budget">每实例预算 <input id="benchBudget" type="number" min="1" max="60" value="3" step="1"> 秒</label><div class="bench-actions"><button class="text-button" id="benchClear">清空选择</button><button class="button primary" id="benchStart" disabled>▷ 开始基准跑批</button></div></div></details></dialog>
+<dialog id="historyDialog" aria-labelledby="histTitle"><form method="dialog"><div class="panel-heading"><h2 id="histTitle">运行历史</h2><button class="close" aria-label="关闭">×</button></div></form><p class="field-help">最近 60 条已完成记录，服务重启后仍可回看；点击任意一条恢复当时的项目与结果。</p><div class="history-tools"><input id="historySearch" type="search" placeholder="按算法 / 实例 / 实验名过滤" autocomplete="off" aria-label="过滤历史记录"><div class="history-seg" id="historyTypeGroup" role="group" aria-label="记录类型"><button type="button" data-type="" class="selected">全部</button><button type="button" data-type="solve">求解</button><button type="button" data-type="benchmark">跑批</button></div></div><div id="historyList" class="history-list"></div></dialog>
+<dialog id="confirmDialog" aria-labelledby="confirmTitle"><div class="dialog-head"><div><h2 id="confirmTitle">请确认</h2></div></div><p class="confirm-message" id="confirmMessage"></p><div class="confirm-actions"><button type="button" class="button secondary" id="confirmCancel">取消</button><button type="button" class="button primary danger" id="confirmOk">删除</button></div></dialog>
 </body></html>

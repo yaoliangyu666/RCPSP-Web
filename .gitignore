@@ -10,3 +10,4 @@ rcpsp/db/*.db-wal
 rcpsp/db/*.db-shm
 rcpsp/db/config.local.json
 archive/legacy-sqlite/*.db
+rcpsp-web.log*
