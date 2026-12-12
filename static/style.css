@@ -277,8 +277,8 @@ h1{font-size:24px;margin:8px 0}
 #tcDetail table{width:100%;border-collapse:collapse;font-size:10.5px;white-space:nowrap}
 #tcDetail th{text-align:left;background:#f6f9f7;color:#809686;font-weight:500;padding:9px 10px;border-bottom:1px solid var(--line)}
 #tcDetail td{padding:8px 10px;border-bottom:1px solid var(--line);color:#4b6355}
+#tcDetail th,#tcDetail td{text-align:center}
 #tcDetail tbody tr:hover{background:#f8fbf8}
-#tcDetail td:nth-child(n+3),#tcDetail th:nth-child(n+3){text-align:right}
 .tc-charts{display:grid;grid-template-columns:1fr;gap:16px;margin-top:6px}
 @media(min-width:1440px){.tc-charts{grid-template-columns:1fr 1fr}}
 .tc-chart{border:1px solid var(--line);border-radius:10px;padding:12px 14px 4px;background:#fff;overflow:hidden}
@@ -322,9 +322,8 @@ h1{font-size:24px;margin:8px 0}
 .configuration .run{margin-top:8px}
 .resource-card{background:#fff;padding:14px 16px 8px}
 .resource-card h3{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#5f7a68;font-weight:600;margin:0 0 10px}
-#table td:nth-child(2),#table td:nth-child(3),#table td:nth-child(4),
-#table th:nth-child(2),#table th:nth-child(3),#table th:nth-child(4){text-align:right}
 #table tbody tr:nth-child(even){background:#fafcfb}
+#table table,#bench table,#tcDetail table{font-variant-numeric:tabular-nums}
 .gantt-wrap{display:flex;align-items:flex-start;min-width:0}
 .gantt-rail{position:sticky;left:0;z-index:3;flex:0 0 56px;width:56px;background:#fff;border-right:1px solid var(--line)}
 .gantt-label{display:flex;align-items:center;font:10px/1 "Segoe UI","Microsoft YaHei",sans-serif;color:#899b8c}

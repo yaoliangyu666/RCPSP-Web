@@ -288,7 +288,8 @@ const TC = (() => {
         const heading = document.createElement('h3'); heading.className = 'tc-h'; heading.textContent = '任务进度';
         box.append(heading, mkTable(['实例', '算法', '种子', '状态', '耗时'], tasks.slice(0, 200).map(t => [
           (t.instance || '内联').replace(/\.sm$/, ''), t.label, t.seed, taskStateText(t),
-          t.elapsed === null || t.elapsed === undefined ? null : t.elapsed + 's'])));
+          t.elapsed === null || t.elapsed === undefined ? null : t.elapsed + 's']),
+          ['center', 'center', 'center', 'center', 'center']));
       } else {
         const empty = document.createElement('div'); empty.className = 'tc-empty small';
         empty.innerHTML = '<span>⏳</span><p>该实验没有任务记录。</p>';
@@ -301,7 +302,8 @@ const TC = (() => {
     box.append(h1);
     box.append(mkTable(['算法', '成功/总数', '平均差距', '最好', '最差', '均值', '标准差', '命中最优', '平均耗时'], run.summary.map(s => [
       s.label, `${s.ok}/${s.count}`, s.avg_gap === null ? null : s.avg_gap + '%', s.best, s.worst,
-      s.avg_makespan, s.stddev, s.hits, s.avg_time + 's'])));
+      s.avg_makespan, s.stddev, s.hits, s.avg_time + 's']),
+      ['center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center']));
 
     const charts = document.createElement('div'); charts.className = 'tc-charts';
     const c1 = document.createElement('div'); c1.className = 'tc-chart';
@@ -320,10 +322,17 @@ const TC = (() => {
     const h3 = document.createElement('h3'); h3.className = 'tc-h';
     h3.textContent = `任务明细（前 ${Math.min(tasks.length, 200)} 条 / 共 ${tasks.length} 条）`;
     box.append(h3);
-    box.append(mkTable(['实例', '算法', '种子', '已知最优', '本次', '差距', '状态', '耗时', '错误'], tasks.slice(0, 200).map(t => [
-      (t.instance || '内联').replace(/\.sm$/, ''), t.label, t.seed, t.known_best, t.makespan,
-      t.gap === null || t.gap === undefined ? null : t.gap + '%', taskStateText(t),
-      t.elapsed === null || t.elapsed === undefined ? null : t.elapsed + 's', t.error])));
+    const showError = tasks.some(t => t.error);
+    const headers = ['实例', '算法', '种子', '已知最优', '本次', '差距', '状态', '耗时'];
+    const aligns = ['center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'];
+    if (showError) { headers.push('错误'); aligns.push('center'); }
+    box.append(mkTable(headers, tasks.slice(0, 200).map(t => {
+      const cells = [(t.instance || '内联').replace(/\.sm$/, ''), t.label, t.seed, t.known_best, t.makespan,
+        t.gap === null || t.gap === undefined ? null : t.gap + '%', taskStateText(t),
+        t.elapsed === null || t.elapsed === undefined ? null : t.elapsed + 's'];
+      if (showError) cells.push(t.error);
+      return cells;
+    }), aligns));
   }
 
   function chartFrame(title, width, height) {
