@@ -1,7 +1,8 @@
 """Database access layer: engine lifecycle, schema creation and run/task operations.
 
-默认后端是 MySQL（`db/config.local.json` 或环境变量 `RCPSP_DB_URL` 可覆盖），也兼容 SQLite：
-传入文件路径或 `sqlite:///...` 即可。所有跨线程访问都开独立 Session。
+默认后端是 MySQL：连接信息读 `db/config.local.json`（可从 `config.example.json` 复制），
+也可以用环境变量 `RCPSP_DB_URL` 或 `RCPSP_CONFIG` 指定；代码里不内置任何地址或密码。
+传入 SQLite 文件路径或 `sqlite:///...` 时同样可用。所有跨线程访问都开独立 Session。
 """
 from __future__ import annotations
 
@@ -13,32 +14,81 @@ import uuid
 from pathlib import Path
 
 from sqlalchemy import create_engine, event, func, select, update
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, URL
 from sqlalchemy.orm import Session, sessionmaker
 
 from rcpsp.db.models import TERMINAL, Base, Instance, Run, Schedule, Task, utcnow
 
 DB_PATH = Path(__file__).resolve().parent / 'rcpsp.db'
 CONFIG_FILE = Path(__file__).resolve().parent / 'config.local.json'
-DEFAULT_MYSQL = 'mysql+pymysql://rcpsp:rcpsp@127.0.0.1:3306/rcpsp?charset=utf8mb4'
+EXAMPLE_FILE = Path(__file__).resolve().parent / 'config.example.json'
 
 _engine: Engine | None = None
 _factory: sessionmaker | None = None
 OWNER = uuid.uuid4().hex   # 进程身份：worker 只消费本进程创建的实验
 
 
+def config_path() -> Path:
+    """配置文件位置：环境变量 RCPSP_CONFIG 优先，默认 db/config.local.json。"""
+    return Path(os.environ.get('RCPSP_CONFIG') or CONFIG_FILE)
+
+
+def load_config(path=None) -> dict:
+    """读取 JSON 配置；文件不存在时返回空字典，交给调用方决定回退策略。"""
+    target = Path(path) if path else config_path()
+    try:
+        data = json.loads(target.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f'数据库配置无法读取：{target}（{exc}）') from exc
+    if not isinstance(data, dict):
+        raise RuntimeError(f'数据库配置 {target} 必须是 JSON 对象')
+    return data
+
+
+def url_from_config(config: dict) -> str:
+    """把配置转成连接串，兼容两种写法：
+
+    {"url": "mysql+pymysql://user:pass@127.0.0.1:3306/rcpsp?charset=utf8mb4"}
+    或 {"driver": ..., "host": ..., "port": ..., "user": ..., "password": ..., "database": ...}
+    """
+    if not isinstance(config, dict):
+        raise RuntimeError('数据库配置必须是 JSON 对象')
+    url = str(config.get('url') or '').strip()
+    if url:
+        return url
+    database = str(config.get('database') or '').strip()
+    user = str(config.get('user') or config.get('username') or '').strip()
+    if not database:
+        raise RuntimeError('数据库配置缺少 database（或直接提供 url）')
+    if not user:
+        raise RuntimeError('数据库配置缺少 user')
+    password = str(config.get('password') or '')
+    if password in ('CHANGE_ME', '改成你的密码', 'your-password'):
+        raise RuntimeError('请先在数据库配置里把 password 改成真实密码')
+    try:
+        port = int(config['port']) if config.get('port') not in (None, '') else None
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError('数据库配置里的 port 必须是整数') from exc
+    return URL.create(
+        drivername=str(config.get('driver') or 'mysql+pymysql'),
+        username=user, password=password or None, host=str(config.get('host') or '127.0.0.1'),
+        port=port, database=database, query={'charset': str(config.get('charset') or 'utf8mb4')},
+    ).render_as_string(hide_password=False)
+
+
 def default_url() -> str:
-    """优先级：环境变量 → 本地配置文件 → MySQL 默认连接串。"""
+    """优先级：环境变量 → 配置文件 → 明确报错（代码里不再内置任何连接串或密码）。"""
     env = os.environ.get('RCPSP_DB_URL')
     if env:
         return env
-    try:
-        config = json.loads(CONFIG_FILE.read_text(encoding='utf-8'))
-        if config.get('url'):
-            return str(config['url'])
-    except (OSError, ValueError):
-        pass
-    return DEFAULT_MYSQL
+    config = load_config()
+    if config:
+        return url_from_config(config)
+    raise RuntimeError(
+        '未找到数据库配置：请复制 rcpsp/db/config.example.json 为 rcpsp/db/config.local.json 并填写，'
+        '或设置环境变量 RCPSP_DB_URL；也可以改用 SQLite：--db rcpsp/db/local.db')
 
 
 def normalize(target=None) -> str:

@@ -41,8 +41,9 @@ OR-Tools 是唯一需要第三方包的算法，跑在项目自带的 .venv 虚�
 五、运行环境
 需要 Python 3.10 或更高版本。这台电脑已有 F:\python\python.exe。
 依赖：SQLAlchemy + PyMySQL（必需，持久化层）+ ortools（仅 OR-Tools 算法）。首次请先双击「安装依赖.cmd」。
-数据库默认用本机 MySQL（库 rcpsp / 账号 rcpsp / 端口 3308，连接串在 rcpsp\db\config.local.json）；
+数据库连接信息放在 rcpsp\db\config.local.json（首次从 config.example.json 复制并填写，代码里不内置地址/密码）；
 首次需执行 rcpsp\db\create_mysql.sql 建库，然后 .venv\Scripts\python.exe -m rcpsp.db.migrate 建表并迁移旧数据。
+本机 MySQL 实际端口是 3308；也可以用环境变量 RCPSP_DB_URL 覆盖配置。
 想用 SQLite：.venv\Scripts\python.exe -m rcpsp.server --db rcpsp\db\local.db
 如果双击启动失败，可在本目录的终端中运行（注意要用 .venv 里的 Python，系统 Python 没装依赖）：
 .venv\Scripts\python.exe -m rcpsp.server --open

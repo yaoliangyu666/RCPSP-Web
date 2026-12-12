@@ -2,7 +2,7 @@
 
 用法：
     python -m rcpsp.db.migrate                  # 建表、导入 history.json、扫描 PSPLIB 实例入库
-    python -m rcpsp.db.migrate --db-url mysql+pymysql://rcpsp:***@127.0.0.1:3308/rcpsp
+    python -m rcpsp.db.migrate --db-url mysql+pymysql://用户:密码@127.0.0.1:3306/rcpsp
     python -m rcpsp.db.migrate --copy-from archive/legacy-sqlite/rcpsp-sqlite-backup.db
     python -m rcpsp.db.migrate --no-history --no-instances
 """

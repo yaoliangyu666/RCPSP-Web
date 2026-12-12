@@ -1,0 +1,10 @@
+{
+  "_comment": "复制本文件为 config.local.json 后填写。本机 MySQL 若监听 3308，把 port 改成 3308。也可以删掉下面所有字段，只写 url。",
+  "driver": "mysql+pymysql",
+  "host": "127.0.0.1",
+  "port": 3306,
+  "user": "rcpsp",
+  "password": "CHANGE_ME",
+  "database": "rcpsp",
+  "charset": "utf8mb4"
+}

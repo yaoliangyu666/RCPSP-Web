@@ -261,6 +261,36 @@ class DbTests(unittest.TestCase):
         self.assertNotIn('secret', masked, '连接串输出必须隐藏密码')
         self.assertIn('***', masked)
 
+    def test_config_url_building(self):
+        from sqlalchemy.engine import make_url
+        built = repo.url_from_config(dict(host='db.local', port=3308, user='rcpsp',
+                                          password='p@ss word', database='rcpsp'))
+        parsed = make_url(built)
+        self.assertEqual((parsed.host, parsed.port, parsed.password, parsed.database),
+                         ('db.local', 3308, 'p@ss word', 'rcpsp'))
+        raw = 'mysql+pymysql://u:p@h:3306/db'
+        self.assertEqual(repo.url_from_config(dict(url=raw)), raw)
+        with self.assertRaises(RuntimeError):
+            repo.url_from_config(dict(host='x'))
+        with self.assertRaises(RuntimeError):
+            repo.url_from_config(dict(user='u', database='d', password='CHANGE_ME'))
+
+    def test_config_file_and_missing_config(self):
+        import os
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'config.json'
+            path.write_text(json.dumps(dict(host='h', port=3307, user='u', password='p', database='d')),
+                            encoding='utf-8')
+            self.assertEqual(repo.load_config(path)['host'], 'h')
+            self.assertTrue(repo.url_from_config(repo.load_config(path)).startswith('mysql+pymysql://u:p@h:3307/d'))
+            self.assertEqual(repo.load_config(Path(tmp) / 'missing.json'), {})
+            with mock.patch.dict(os.environ, {'RCPSP_CONFIG': str(Path(tmp) / 'missing.json')}):
+                os.environ.pop('RCPSP_DB_URL', None)
+                with self.assertRaises(RuntimeError):
+                    repo.default_url()
+
     def test_instance_registry_natural_order(self):
         repo.upsert_instances([dict(name=name, set='j30', activities=32, resources=4, known_best=None)
                                for name in ('j3010_1.sm', 'j302_1.sm', 'j301_2.sm', 'j301_1.sm')])

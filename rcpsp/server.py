@@ -338,14 +338,15 @@ def main():
     parser.add_argument('--workers', type=int, default=4, help='同时求解的任务数')
     parser.add_argument('--db', default=None, help='SQLite 文件路径（可选）')
     parser.add_argument('--db-url', default=None,
-                        help='数据库连接串，例如 mysql+pymysql://rcpsp:***@127.0.0.1:3306/rcpsp')
+                        help='数据库连接串，例如 mysql+pymysql://用户:密码@127.0.0.1:3306/rcpsp')
     args = parser.parse_args()
     try:
         repo.init(args.db_url or args.db)
     except Exception as exc:
         print(f'数据库连接失败：{exc}', file=sys.stderr)
-        print('请确认 MySQL 已启动，且 db/config.local.json（或 --db-url）里的端口/账号/密码正确。'
-              '本机 MySQL 实际端口是 3308。也可先用 SQLite 启动：python -m rcpsp.server --db rcpsp/db/local.db', file=sys.stderr)
+        print('请检查 rcpsp/db/config.local.json（可从 config.example.json 复制并填写），'
+              '或改用环境变量 RCPSP_DB_URL / 启动参数 --db-url。'
+              '也可以先用 SQLite 启动：python -m rcpsp.server --db rcpsp/db/local.db', file=sys.stderr)
         raise SystemExit(1)
     repo.reset_orphans()
     RUNNER = Runner(args.workers)
