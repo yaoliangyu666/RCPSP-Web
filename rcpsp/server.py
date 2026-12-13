@@ -5,8 +5,10 @@
 MySQL（rcpsp 库）或指定的 SQLite 文件，服务重启后实验记录仍在。
 """
 import argparse
+import html
 import json
 import logging
+import os
 import sys
 import threading
 import time
@@ -14,8 +16,9 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
+from rcpsp import auth
 from rcpsp.catalog import catalog, validate_request
 try:
     from rcpsp.db import repo
@@ -29,6 +32,7 @@ from rcpsp.runner import Runner, create_batch_run, create_solve_run, project_for
 
 TERMINAL = ('completed', 'failed', 'cancelled')
 RUNNER: Runner | None = None
+AUTH: auth.AuthManager | None = None
 LOCK = threading.RLock()
 STATUS_TEXT = {'optimal': '已证明最优', 'feasible': '可行解', 'heuristic': '启发式'}
 LOG = logging.getLogger('rcpsp')
@@ -166,6 +170,132 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
+    # ── 登录 / 会话 ────────────────────────────────────────────────
+    def cookie_token(self) -> str:
+        for part in self.headers.get('Cookie', '').split(';'):
+            name, _, value = part.strip().partition('=')
+            if name == auth.SESSION_COOKIE:
+                return value
+        return ''
+
+    def current_user(self) -> str | None:
+        return AUTH.session_user(self.cookie_token()) if AUTH else None
+
+    def client_ip(self) -> str:
+        if os.environ.get('RCPSP_TRUST_PROXY') == '1':
+            forwarded = self.headers.get('X-Forwarded-For', '')
+            if forwarded:
+                return forwarded.split(',')[0].strip()
+        return self.client_address[0]
+
+    def cookie_secure(self) -> bool:
+        return (os.environ.get('RCPSP_COOKIE_SECURE') == '1'
+                or self.headers.get('X-Forwarded-Proto', '').lower() == 'https')
+
+    def same_origin(self) -> bool:
+        """有 Origin 头时必须与当前 Host 同源（兼容 http / https 反代）。"""
+        origin = self.headers.get('Origin')
+        if not origin:
+            return True
+        host = urlsplit(origin).netloc
+        ok = bool(host) and host == self.headers.get('Host', '')
+        if not ok:
+            LOG.warning('origin mismatch origin=%r host=%r', origin, self.headers.get('Host'))
+        return ok
+
+    @staticmethod
+    def next_target(raw: str) -> str:
+        """登录后跳转目标：只允许本站绝对路径，防开放重定向。"""
+        if not raw or not raw.startswith('/') or raw.startswith('//') or '\\' in raw:
+            return '/'
+        if any(ord(ch) < 32 for ch in raw):
+            return '/'
+        parts = urlsplit(raw)
+        return raw if not parts.scheme and not parts.netloc else '/'
+
+    def redirect(self, location: str, status: int = 303, headers=None):
+        self.send_response(status)
+        self.send_header('Location', location)
+        self.send_header('Content-Length', '0')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        for name, value in headers or []:
+            self.send_header(name, value)
+        self.end_headers()
+
+    def login_page(self, error: str = '', status: int = 200, next_path: str = '/', retry_after: int = 0):
+        try:
+            template = (Path(__file__).resolve().parents[1] / 'static' / 'login.html').read_text(encoding='utf-8')
+        except OSError:
+            return self.send(dict(error='登录页缺失，请检查 static/login.html'), 500)
+        block = f'<p class="error" role="alert">{html.escape(error)}</p>' if error else ''
+        raw = template.replace('{{ERROR}}', block).replace('{{NEXT}}', html.escape(next_path)).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(raw)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Referrer-Policy', 'same-origin')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Content-Security-Policy',
+                         "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+                         "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+        if retry_after:
+            self.send_header('Retry-After', str(retry_after))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def require_auth(self, route: str) -> bool:
+        if self.current_user():
+            return True
+        if route.startswith('/api/') or 'application/json' in self.headers.get('Accept', ''):
+            self.send(dict(error='请先登录'), 401)
+        else:
+            self.redirect('/login?next=' + quote(self.path or '/', safe='/'))
+        return False
+
+    def handle_login(self):
+        if AUTH is None:
+            return self.login_page('服务未配置登录账号', 500)
+        if not self.same_origin():
+            return self.login_page('不接受跨站登录请求', 403)
+        if 'application/x-www-form-urlencoded' not in self.headers.get('Content-Type', ''):
+            return self.login_page('登录表单格式不正确', 400)
+        try:
+            length = int(self.headers.get('Content-Length', '0') or 0)
+        except ValueError:
+            length = 0
+        if not 0 < length <= 4096:
+            return self.login_page('登录请求为空或过大', 400)
+        form = parse_qs(self.rfile.read(length).decode('utf-8'), keep_blank_values=True)
+        username = (form.get('username') or [''])[0].strip()
+        password = (form.get('password') or [''])[0]
+        next_path = self.next_target((form.get('next') or [''])[0])
+        ip = self.client_ip()
+        try:
+            ok = AUTH.authenticate(username, password, ip)
+        except auth.RateLimited as exc:
+            LOG.warning('login rate-limited ip=%s', ip)
+            return self.login_page(f'尝试次数过多，请 {exc.retry_after} 秒后再试',
+                                   429, next_path, exc.retry_after)
+        if not ok:
+            time.sleep(auth.FAIL_DELAY)
+            LOG.warning('login failed ip=%s', ip)
+            return self.login_page('账号或密码不正确', 401, next_path)
+        token = AUTH.create_session()
+        LOG.info('login ok ip=%s', ip)
+        self.redirect(next_path, headers=[('Set-Cookie', AUTH.cookie_header(token, self.cookie_secure()))])
+
+    def handle_logout(self):
+        if not self.same_origin():
+            return self.send(dict(error='不接受跨站请求'), 403)
+        token = self.cookie_token()
+        if AUTH:
+            AUTH.destroy(token)
+        cookie = AUTH.clear_cookie(self.cookie_secure()) if AUTH else ''
+        self.redirect('/login', headers=[('Set-Cookie', cookie)] if cookie else [])
+
     def send(self, value, status=200):
         raw = json.dumps(value, ensure_ascii=False, allow_nan=False, default=str).encode('utf-8')
         self.send_response(status)
@@ -173,6 +303,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(raw)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Referrer-Policy', 'no-referrer')
         self.end_headers()
         self.wfile.write(raw)
 
@@ -183,12 +315,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
         self.send_header('Content-Length', str(len(raw)))
         self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Referrer-Policy', 'no-referrer')
         self.end_headers()
         self.wfile.write(raw)
 
     def read_body(self):
-        origin = self.headers.get('Origin')
-        if origin and origin != 'http://' + self.headers.get('Host', ''):
+        if not self.same_origin():
             raise ValueError('不接受跨站请求')
         if 'application/json' not in self.headers.get('Content-Type', ''):
             raise ValueError('请使用 application/json 请求')
@@ -202,6 +336,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         try:
+            route = urlsplit(self.path).path
+            if route == '/login':
+                if self.current_user():
+                    return self.redirect('/')
+                query = parse_qs(urlsplit(self.path).query)
+                return self.login_page(next_path=self.next_target((query.get('next') or [''])[0]))
+            if route == '/api/health':
+                if not self.current_user():
+                    return self.send(dict(ok=True))
+                return self.send(dict(ok=True, engine='python', workers=RUNNER.workers if RUNNER else 0,
+                                      db=repo.counts()))
+            if not self.require_auth(route):
+                return
             self.route_get()
         except (ValueError, TypeError, KeyError, UnicodeError) as exc:
             self.send(dict(error=str(exc)), 400)
@@ -214,9 +361,6 @@ class Handler(BaseHTTPRequestHandler):
     def route_get(self):
         route = urlsplit(self.path).path
         query = parse_qs(urlsplit(self.path).query)
-        if route == '/api/health':
-            return self.send(dict(ok=True, engine='python', workers=RUNNER.workers if RUNNER else 0,
-                                  db=repo.counts()))
         if route == '/api/algorithms':
             return self.send(dict(algorithms=catalog(), engine='python'))
         if route == '/api/example':
@@ -310,14 +454,30 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-cache')
         self.send_header('ETag', etag)
         self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Referrer-Policy', 'same-origin')
         self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(raw)
 
     def do_POST(self):
+        route = urlsplit(self.path).path
+        if route == '/login':
+            try:
+                return self.handle_login()
+            except (ValueError, UnicodeError) as exc:
+                return self.login_page(str(exc), 400)
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except Exception:
+                LOG.exception('login failed')
+                return self.login_page('登录失败，请稍后重试', 500)
+        if route == '/logout':
+            return self.handle_logout()
+        if not self.require_auth(route):
+            return
         try:
             body = self.read_body()
-            route = urlsplit(self.path).path
             if route == '/api/validate':
                 return self.send(dict(project=dataset.annotate(parse_any(body.get('text')), body.get('name'))))
             if route == '/api/check':
@@ -396,7 +556,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global RUNNER
+    global RUNNER, AUTH
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--host', default='127.0.0.1',
@@ -408,6 +568,17 @@ def main():
                         help='数据库连接串，例如 mysql+pymysql://用户:密码@127.0.0.1:3306/rcpsp')
     args = parser.parse_args()
     setup_logging()
+    try:
+        settings = auth.load_settings()
+    except auth.AuthConfigError as exc:
+        print(f'登录配置错误：{exc}', file=sys.stderr)
+        raise SystemExit(1)
+    if settings is None:
+        print('未设置登录密码，服务不会启动。请先执行：', file=sys.stderr)
+        print('  .venv/bin/python -m rcpsp.auth set-password', file=sys.stderr)
+        print('  （Windows: .venv\\Scripts\\python.exe -m rcpsp.auth set-password）', file=sys.stderr)
+        raise SystemExit(1)
+    AUTH = auth.AuthManager(settings)
     try:
         repo.init(args.db_url or args.db)
     except Exception as exc:
@@ -426,6 +597,7 @@ def main():
     LOG.info('start host=%s port=%s workers=%s db=%s', args.host, args.port, args.workers, repo.db_url())
     print(f'RCPSP Web: {url}', flush=True)
     print(f'Engine: pure Python · workers={args.workers} · db={repo.db_url()}', flush=True)
+    print('Login: 单用户登录已启用', flush=True)
     if args.open:
         webbrowser.open(url)
     try:

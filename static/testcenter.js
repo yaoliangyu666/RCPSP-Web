@@ -247,6 +247,11 @@ const TC = (() => {
     csv.className = 'button secondary mini'; csv.textContent = '↓ CSV';
     csv.onclick = async () => {
       const res = await fetch(`/api/runs/${run.id}/csv`);
+      if (!res.ok) {
+        if (res.status === 401) location.replace('/login');
+        toast('下载失败，请重试');
+        return;
+      }
       download(`rcpsp-run-${run.dataset || 'inline'}.csv`, await res.text(), 'text/csv;charset=utf-8');
     };
     const del = document.createElement('button');

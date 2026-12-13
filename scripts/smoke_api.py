@@ -1,22 +1,40 @@
 """接口冒烟自检：启动服务后运行，覆盖只读接口、求解、实验、旧别名与实例库重扫。
 
 用法：
-    python scripts/smoke_api.py                    # 默认 http://127.0.0.1:8765
+    python scripts/smoke_api.py --user admin --password '你的密码'
     python scripts/smoke_api.py --base http://127.0.0.1:8766
+    RCPSP_USER / RCPSP_PASSWORD 也可以提供账号
     python scripts/smoke_api.py --read-only        # 跳过会写库的检查
 
-任何 5xx、导入错误或状态不符都会列出来并以退出码 1 结束，适合放进发布前检查。
+服务启用了单用户登录，脚本会先登录再检查。任何 5xx、导入错误或状态不符
+都会列出来并以退出码 1 结束，适合放进发布前检查。
 """
 from __future__ import annotations
 
 import argparse
+import http.cookiejar
 import json
+import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 FAILS: list[str] = []
+OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+def login(base, user, password) -> int:
+    data = urllib.parse.urlencode(dict(username=user, password=password)).encode()
+    request = urllib.request.Request(base + '/login', data=data,
+                                     headers={'Content-Type': 'application/x-www-form-urlencoded'})
+    try:
+        with OPENER.open(request, timeout=30) as response:
+            response.read()
+            return response.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
 
 
 def call(base, method, path, body=None, raw=False):
@@ -25,7 +43,7 @@ def call(base, method, path, body=None, raw=False):
         data=None if body is None else json.dumps(body).encode(),
         headers={'Content-Type': 'application/json'})
     try:
-        with urllib.request.urlopen(request, timeout=120) as response:
+        with OPENER.open(request, timeout=120) as response:
             return response.status, (response.read() if raw else json.load(response))
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()[:200].decode('utf-8', 'replace')
@@ -55,12 +73,24 @@ def wait_job(base, path, terminal=('completed', 'failed', 'cancelled'), limit=12
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description='RCPSP Web 接口冒烟自检')
     parser.add_argument('--base', default='http://127.0.0.1:8765')
+    parser.add_argument('--user', default=os.environ.get('RCPSP_USER', ''))
+    parser.add_argument('--password', default=os.environ.get('RCPSP_PASSWORD', ''))
     parser.add_argument('--read-only', action='store_true', help='跳过写库的检查')
     args = parser.parse_args(argv)
     base = args.base.rstrip('/')
 
-    # 只读
     expect(base, 'GET', '/api/health')
+    if not args.user or not args.password:
+        print('需要登录账号：--user / --password，或设置 RCPSP_USER / RCPSP_PASSWORD')
+        return 1
+    code = login(base, args.user, args.password)
+    print(f"{'OK ' if code == 200 else 'ERR'} POST /login -> {code}")
+    if code != 200:
+        FAILS.append(f'login failed -> {code}')
+        print('\n===== 结果 =====\n登录失败，后续检查已跳过')
+        return 1
+
+    # 只读
     expect(base, 'GET', '/api/algorithms')
     expect(base, 'GET', '/api/example')
     expect(base, 'GET', '/api/psplib-example')

@@ -528,6 +528,8 @@ h1{font-size:24px;margin:8px 0}
 .confirm-actions .button{width:auto;padding:9px 18px;font-size:11px}
 #confirmDialog .button.danger{background:#a0432a;border-color:#a0432a;color:#fff}
 #confirmDialog .button.danger:hover{background:#8a3722}
+.logout-link{margin-top:12px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#80948a;font-size:10px;line-height:1.4;transition:.15s}
+.logout-link:hover{border-color:#bcd8c7;background:var(--mint);color:var(--green)}
 /* ── 表单对齐与留白：标签/控件同基线，下拉与输入框同款 ── */
 .field>input,.field>select,.field>textarea{margin-top:8px}
 select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1.2 5 5.2 9 1.2' fill='none' stroke='%237e9488' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:28px}

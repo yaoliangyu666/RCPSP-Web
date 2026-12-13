@@ -87,5 +87,7 @@ fi
 
 echo
 echo "完成。启动服务：./start.sh"
+echo "首次启动前先设置登录密码："
+echo "  $VPY -m rcpsp.auth set-password"
 echo "可选：把 PSPLIB 数据集索引进库（先设置 RCPSP_PSPLIB 指向数据根目录）："
 echo "  $VPY -m rcpsp.db.migrate"

@@ -37,8 +37,8 @@ if [ -n "${RCPSP_HOST:-}" ]; then
   ARGS+=(--host "$RCPSP_HOST")
 fi
 
-# 只有桌面环境才自动打开浏览器；SSH / 纯命令行下静默跳过
-if [ "${NO_OPEN:-0}" != "1" ]; then
+# 只有本地桌面环境才自动打开浏览器；SSH / 纯命令行下静默跳过
+if [ "${NO_OPEN:-0}" != "1" ] && [ -z "${SSH_CONNECTION:-}" ] && [ -z "${SSH_CLIENT:-}" ]; then
   if [ "$(uname -s)" = "Darwin" ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
     ARGS+=(--open)
   fi

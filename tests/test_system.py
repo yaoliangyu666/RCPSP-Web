@@ -1,15 +1,20 @@
 import json
+import http.cookiejar
+import os
 from pathlib import Path
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from rcpsp import auth
 from rcpsp.catalog import validate_request
 from rcpsp.engine.algorithms import ALGORITHMS, ga_list as python_ga_list
 from rcpsp.domain import format_text, generate, parse_any, parse_text, validate_result
@@ -384,22 +389,88 @@ class OrToolsTests(unittest.TestCase):
         self.assertLessEqual(result['makespan'], 200)
 
 
+class AuthTests(unittest.TestCase):
+    """密码哈希、会话与限流的单元测试（不经过 HTTP）。"""
+
+    def test_password_hash_roundtrip(self):
+        encoded = auth.hash_password('correct horse battery')
+        self.assertTrue(encoded.startswith('scrypt$'))
+        self.assertNotIn('correct horse', encoded)
+        self.assertTrue(auth.verify_password('correct horse battery', encoded))
+        self.assertFalse(auth.verify_password('wrong password', encoded))
+        self.assertFalse(auth.verify_password('x', 'not-a-hash'))
+
+    def test_session_lifecycle(self):
+        manager = auth.AuthManager(dict(username='me', password=auth.hash_password('long-password-123')))
+        token = manager.create_session()
+        self.assertEqual(manager.session_user(token), 'me')
+        manager.destroy(token)
+        self.assertIsNone(manager.session_user(token))
+        self.assertIsNone(manager.session_user(''))
+
+    def test_login_rate_limit_per_ip(self):
+        manager = auth.AuthManager(dict(username='me', password=auth.hash_password('long-password-123')))
+        for _ in range(auth.MAX_FAILS_PER_IP):
+            self.assertFalse(manager.authenticate('me', 'bad-password', '203.0.113.5'))
+        with self.assertRaises(auth.RateLimited):
+            manager.authenticate('me', 'long-password-123', '203.0.113.5')
+        self.assertTrue(manager.authenticate('me', 'long-password-123', '198.51.100.9'))
+
+    def test_auth_file_roundtrip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'auth.json'
+            auth.save_settings('owner', 'a-very-long-password', path)
+            settings = auth.load_settings(path)
+            self.assertEqual(settings['username'], 'owner')
+            self.assertTrue(auth.verify_password('a-very-long-password', settings['password']))
+            if os.name != 'nt':
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertIsNone(auth.load_settings(Path(tmp) / 'missing.json'))
+
+    def test_server_refuses_without_auth_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, RCPSP_AUTH_FILE=str(Path(tmp) / 'missing.json'))
+            proc = subprocess.run([sys.executable, '-m', 'rcpsp.server', '--port', '0',
+                                   '--db', str(Path(tmp) / 'x.db')],
+                                  cwd=ROOT, env=env, capture_output=True, timeout=30)
+        self.assertNotEqual(proc.returncode, 0, '没有登录配置时必须拒绝启动')
+
+
 class ApiTests(unittest.TestCase):
+    AUTH_USER = 'tester'
+    AUTH_PASSWORD = 'test-password-123'
+
     @classmethod
     def setUpClass(cls):
         sock = socket.socket(); sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]; sock.close()
         cls.base = f'http://127.0.0.1:{port}'
         # 用独立 db 文件，避免测试记录混进用户真实的 db/rcpsp.db
         cls.db = str(ROOT / 'rcpsp' / 'db' / 'test_api.db')
+        cls.auth_file = ROOT / 'rcpsp' / 'db' / 'test_auth.json'
+        auth.save_settings(cls.AUTH_USER, cls.AUTH_PASSWORD, cls.auth_file)
+        env = dict(os.environ, RCPSP_AUTH_FILE=str(cls.auth_file))
         cls.server = subprocess.Popen([sys.executable, '-m', 'rcpsp.server', '--port', str(port), '--db', cls.db],
-                                      cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                      cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.jar = http.cookiejar.CookieJar()
+        cls.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cls.jar))
         for _ in range(100):
             try:
-                cls.request('/api/health'); break
+                with urllib.request.urlopen(cls.base + '/api/health', timeout=5) as response:
+                    response.read()
+                break
             except OSError:
                 time.sleep(.05)
         else:
             raise RuntimeError('HTTP server failed to start')
+        cls.login()
+
+    @classmethod
+    def login(cls):
+        data = urllib.parse.urlencode(dict(username=cls.AUTH_USER, password=cls.AUTH_PASSWORD)).encode()
+        request = urllib.request.Request(cls.base + '/login', data=data,
+                                         headers={'Content-Type': 'application/x-www-form-urlencoded'})
+        with cls.opener.open(request, timeout=10) as response:
+            response.read()
 
     @classmethod
     def tearDownClass(cls):
@@ -411,12 +482,13 @@ class ApiTests(unittest.TestCase):
                     break
                 except PermissionError:
                     time.sleep(0.1)
+        cls.auth_file.unlink(missing_ok=True)
 
     @classmethod
     def request(cls, path, body=None):
         req = urllib.request.Request(cls.base+path, data=None if body is None else json.dumps(body).encode(),
                                      headers={'Content-Type': 'application/json'})
-        with urllib.request.urlopen(req, timeout=5) as response:
+        with cls.opener.open(req, timeout=5) as response:
             return json.load(response)
 
     def wait_job(self, job_id):
@@ -430,6 +502,46 @@ class ApiTests(unittest.TestCase):
     def create(self, algorithm='serial', iterations=3):
         params = {} if algorithm == 'serial' else dict(pop_size=6, iteration_num=iterations, mutation_pro=.05)
         return self.request('/api/jobs', dict(text=generate(12, 2, 42), algorithm=algorithm, parameters=params, seed=42))['id']
+
+    def test_auth_flow(self):
+        """未登录被拦截、错误密码拒绝、正确密码进站、退出后会话失效。"""
+        with urllib.request.urlopen(self.base + '/login', timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn('no-store', response.headers.get('Cache-Control', ''))
+            self.assertIn("default-src 'none'", response.headers.get('Content-Security-Policy', ''))
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(self.base + '/api/history', timeout=5)
+        self.assertEqual(caught.exception.code, 401)
+        with urllib.request.urlopen(self.base + '/', timeout=5) as response:
+            self.assertIn('/login', response.geturl())
+
+        bad = urllib.request.Request(self.base + '/login',
+                                     data=urllib.parse.urlencode(
+                                         dict(username=self.AUTH_USER, password='wrong-password')).encode(),
+                                     headers={'Content-Type': 'application/x-www-form-urlencoded'})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(bad, timeout=5)
+        self.assertEqual(caught.exception.code, 401)
+
+        jar = http.cookiejar.CookieJar()
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        good = urllib.request.Request(self.base + '/login',
+                                      data=urllib.parse.urlencode(
+                                          dict(username=self.AUTH_USER, password=self.AUTH_PASSWORD)).encode(),
+                                      headers={'Content-Type': 'application/x-www-form-urlencoded'})
+        with opener.open(good, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+        self.assertIn(auth.SESSION_COOKIE, {cookie.name for cookie in jar})
+        with opener.open(self.base + '/api/history', timeout=5) as response:
+            self.assertEqual(response.status, 200)
+
+        logout = urllib.request.Request(self.base + '/logout', data=b'', method='POST',
+                                        headers={'Content-Type': 'application/x-www-form-urlencoded'})
+        with opener.open(logout, timeout=5) as response:
+            response.read()
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            opener.open(self.base + '/api/history', timeout=5)
+        self.assertEqual(caught.exception.code, 401)
 
     def test_batch_rejects_unknown_instance(self):
         from urllib.error import HTTPError
@@ -547,7 +659,7 @@ class ApiTests(unittest.TestCase):
                 self.assertIn(row['status'], ('heuristic', 'optimal', 'feasible'))
                 self.assertGreaterEqual(row['makespan'], row['lower_bound'])
                 self.assertIsNotNone(row['gap'])
-        with urllib.request.urlopen(f'{self.base}/api/benchmarks/{bench_id}/csv', timeout=10) as response:
+        with self.opener.open(f'{self.base}/api/benchmarks/{bench_id}/csv', timeout=10) as response:
             self.assertIn('text/csv', response.headers.get('Content-Type'))
             csv = response.read().decode('utf-8-sig')
         self.assertEqual(len([line for line in csv.splitlines() if line.strip()]), 7)
@@ -588,13 +700,13 @@ class ApiTests(unittest.TestCase):
     def test_static_etag_revalidation(self):
         """静态资源带 ETag，改完前端刷新即可生效（不再需要手动强刷）。"""
         req = urllib.request.Request(self.base + '/testcenter.js')
-        with urllib.request.urlopen(req, timeout=10) as response:
+        with self.opener.open(req, timeout=10) as response:
             etag = response.headers.get('ETag')
             self.assertTrue(etag)
             self.assertEqual(response.status, 200)
         again = urllib.request.Request(self.base + '/testcenter.js', headers={'If-None-Match': etag})
         with self.assertRaises(urllib.error.HTTPError) as caught:   # urllib 把 304 当异常抛出
-            urllib.request.urlopen(again, timeout=10)
+            self.opener.open(again, timeout=10)
         self.assertEqual(caught.exception.code, 304)
 
     def test_history_persistence(self):

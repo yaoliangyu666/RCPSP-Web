@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>登录 · RCPSP</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23187659'/%3E%3Cpath d='M18 20h28M18 32h28M18 44h28' stroke='white' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f5f7f6;--paper:#fff;--ink:#203b34;--muted:#82918a;--line:#e6ece8;--green:#187659;--mint:#eaf4ef}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;color:var(--ink);
+  background:radial-gradient(1100px 520px at 50% -8%,#e7f3ec,transparent 62%),var(--bg);
+  font-family:"Segoe UI","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+.card{width:100%;max-width:366px;background:var(--paper);border:1px solid var(--line);border-radius:16px;
+  padding:30px 28px 24px;box-shadow:0 20px 70px #173f3014}
+.brand{display:flex;align-items:center;gap:11px;color:var(--ink);text-decoration:none}
+.brand-mark{width:38px;height:38px;border-radius:11px;background:var(--green);color:#fff;display:flex;
+  align-items:center;justify-content:center;font-size:21px;line-height:1}
+.brand-name{font-size:21px;font-weight:700;letter-spacing:.6px}
+.brand small{display:block;font-size:8px;letter-spacing:1.7px;color:var(--muted);font-weight:500;margin-top:3px}
+h1{font-size:16px;font-weight:600;margin:24px 0 6px}
+.sub{font-size:11px;color:var(--muted);line-height:1.7;margin:0 0 20px}
+form{margin:0}
+label{display:flex;flex-direction:column;gap:6px;font-size:11px;color:#7b8f80;font-weight:600;margin-bottom:14px}
+input{width:100%;height:38px;border:1px solid #dfe7e1;border-radius:8px;padding:0 12px;background:#fff;
+  color:#425c4c;font:inherit;font-size:13px;font-weight:400;transition:border-color .15s}
+input::placeholder{color:#b3c0b8}
+input:focus{outline:3px solid #9bd7ba;outline-offset:2px;border-color:#bcd8c7}
+button{width:100%;height:40px;margin-top:4px;border:1px solid var(--green);border-radius:8px;background:var(--green);
+  color:#fff;font:inherit;font-size:13px;font-weight:600;letter-spacing:.5px;cursor:pointer;transition:background .15s}
+button:hover{background:#105d45}
+button:active{background:#0d4f3b}
+.error{margin:0 0 14px;padding:9px 11px;border:1px solid #f0cfc6;border-radius:8px;background:#fff4f1;
+  color:#a0432a;font-size:11px;line-height:1.6}
+.foot{margin:18px 0 0;text-align:center;font-size:9px;letter-spacing:.4px;color:#9aa79f}
+@media(max-width:420px){.card{padding:24px 20px 20px}}
+</style>
+</head>
+<body>
+<main class="card">
+<a class="brand" href="/" aria-label="RCPSP 首页">
+  <span class="brand-mark">▥</span>
+  <span class="brand-name">RCPSP<small>SCHEDULING STUDIO</small></span>
+</a>
+<h1>登录以继续</h1>
+<p class="sub">该工作台仅限授权账号访问，登录状态保持 12 小时。</p>
+{{ERROR}}
+<form method="post" action="/login" autocomplete="on">
+  <input type="hidden" name="next" value="{{NEXT}}">
+  <label>账号
+    <input name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"
+           maxlength="64" required autofocus>
+  </label>
+  <label>密码
+    <input name="password" type="password" autocomplete="current-password" maxlength="256" required>
+  </label>
+  <button type="submit">登录</button>
+</form>
+<p class="foot">未授权访问将被拒绝 · RCPSP WEB</p>
+</main>
+</body>
+</html>

@@ -9,7 +9,7 @@ function log(message,error=false){const line=document.createElement('div');if(er
 // Surface any otherwise-invisible script failure into the visible log panel.
 window.addEventListener('error',e=>log('脚本错误：'+(e.message||e.error),true));
 window.addEventListener('unhandledrejection',e=>log('未处理的异常：'+((e.reason&&e.reason.message)||e.reason),true));
-async function api(path,body){const res=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await res.json();if(!res.ok)throw Error(data.error||'请求失败');return data;}
+async function api(path,body){const res=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(res.status===401){location.replace('/login?next='+encodeURIComponent(location.pathname+location.search));throw Error('登录已过期，请重新登录');}const data=await res.json();if(!res.ok)throw Error(data.error||'请求失败');return data;}
 function handle(fn){return async(...args)=>{try{await fn(...args);}catch(e){toast(e.message);log(e.message,true);}};}
 function download(name,content,type='text/plain;charset=utf-8'){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function bestLine(){const p=state.project;const lb=p?p.lower_bound:0;const kb=p?p.known_best:null;const sb=state.best?state.best.bound:0;const parts=['工期下界 '+lb];if(kb)parts.push('论文已知最优 '+kb);if(sb&&!(kb&&kb>=sb))parts.push('求解器下界 '+sb);if(state.best){const ref=Math.max(lb,kb||0,sb||0);parts.push(`最好 ${state.best.makespan}（${state.best.algorithm}，差 ${Math.round((state.best.makespan/ref-1)*100)}%）`);}else parts.push('尚未求解');return parts.join(' · ');}
@@ -177,5 +177,7 @@ function setNav(open){const was=document.body.classList.contains('nav-open');if(
 navToggle.onclick=()=>setNav(!document.body.classList.contains('nav-open'));
 navBackdrop.onclick=()=>setNav(false);
 for(const button of document.querySelectorAll('.sidebar .nav'))button.addEventListener('click',()=>setNav(false));
+async function logout(){try{await fetch('/logout',{method:'POST'});}catch(e){console.error('Logout failed:',e);}location.replace('/login');}
+$('logoutButton').onclick=logout;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')setNav(false);if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){if(document.querySelector('dialog[open]'))return;const run=$('runButton');if(run&&!run.disabled&&!state.busy){e.preventDefault();run.click();}}});
 for(const button of document.querySelectorAll('[data-dtab],[data-htab],[data-tctab]'))button.setAttribute('role','tab');

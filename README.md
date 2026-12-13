@@ -17,6 +17,7 @@
 
 ```bat
 安装依赖.cmd
+设置登录密码.cmd
 启动Web.cmd
 ```
 
@@ -25,6 +26,7 @@
 ```bash
 chmod +x install.sh start.sh      # 仅首次；仓库已记录可执行位时可直接运行
 ./install.sh
+.venv/bin/python -m rcpsp.auth set-password
 ./start.sh
 ```
 
@@ -47,6 +49,17 @@ chmod +x install.sh start.sh      # 仅首次；仓库已记录可执行位时�
 ```
 
 `--workers 8` 可提高并发求解数；端口冲突时换一个 `--port`；`--host 0.0.0.0` 可让局域网访问。
+
+## 登录与访问控制
+
+工作台是单用户模式：除登录页和 `/api/health` 外，所有页面与接口都要求登录。
+
+- **设置/重置密码**：`设置登录密码.cmd`（Windows）或 `.venv/bin/python -m rcpsp.auth set-password`（Linux / macOS）。密码用 scrypt 加盐哈希，只把哈希写进 `rcpsp/auth.local.json`（已 gitignore，POSIX 下权限 0600），仓库和日志里都没有明文。
+- **没有配置文件会拒绝启动**，避免误开一个无密码的实例；改完密码需要重启服务生效。
+- **会话**：随机 256 位令牌，Cookie 为 `HttpOnly` + `SameSite=Strict`，12 小时后过期；服务重启后需要重新登录。HTTPS 反向代理下设置 `RCPSP_COOKIE_SECURE=1` 让 Cookie 带 `Secure`。
+- **防暴力尝试**：同一 IP 10 分钟内失败 5 次、或整个服务失败 30 次后临时锁定；失败响应额外延迟 0.5 秒，错误信息不区分账号还是密码错误。
+- **CSRF**：写操作校验 `Origin` 与 `Host` 同源，配合 `SameSite=Strict`；登录后的跳转目标只接受站内路径。
+- 对外暴露时建议放在 HTTPS 反向代理或 SSH 隧道后面；服务默认只监听 `127.0.0.1`。
 
 ## 数据库配置
 
@@ -80,7 +93,7 @@ chmod +x install.sh start.sh      # 仅首次；仓库已记录可执行位时�
 node --check static\app.js
 node --check static\testcenter.js
 .venv\Scripts\python.exe scripts\check_ui.py
-python scripts\smoke_api.py
+python scripts\smoke_api.py --user admin --password 你的密码
 ```
 
 Linux / macOS 把 `.venv\Scripts\python.exe` 换成 `.venv/bin/python`、路径分隔符换成 `/` 即可（CI 的 Ubuntu 配置见 `.github/workflows/ci.yml`）。

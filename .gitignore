@@ -9,5 +9,7 @@ rcpsp/db/*.db
 rcpsp/db/*.db-wal
 rcpsp/db/*.db-shm
 rcpsp/db/config.local.json
+rcpsp/auth.local.json
+rcpsp/db/test_auth.json
 archive/legacy-sqlite/*.db
 rcpsp-web.log*
