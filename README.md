@@ -11,20 +11,42 @@
 
 ## 快速开始
 
-要求 Python 3.10+。
+要求 Python 3.10+。Windows 与 Linux / macOS 各有一套脚本，安装/启动做的事完全一样。
+
+### Windows
 
 ```bat
 安装依赖.cmd
 启动Web.cmd
 ```
 
-浏览器打开 <http://127.0.0.1:8765>。也可以手动启动：
+### Linux / macOS
+
+```bash
+chmod +x install.sh start.sh      # 仅首次；仓库已记录可执行位时可直接运行
+./install.sh
+./start.sh
+```
+
+没有图形界面（SSH / 服务器）时脚本不会尝试打开浏览器，也可以显式关闭：`NO_OPEN=1 ./start.sh`。
+
+常用环境变量：
+
+- `RCPSP_PORT=9000`：换端口（默认 8765）
+- `RCPSP_HOST=0.0.0.0`：允许局域网访问（默认只监听 127.0.0.1，注意防火墙）
+- `RCPSP_PSPLIB=/path/to/psplib`：PSPLIB 数据集根目录
+
+### 手动启动
 
 ```bat
 .venv\Scripts\python.exe -m rcpsp.server --port 8765 --open
 ```
 
-`--workers 8` 可提高并发求解数；端口冲突时换一个 `--port`。
+```bash
+.venv/bin/python -m rcpsp.server --port 8765 --open
+```
+
+`--workers 8` 可提高并发求解数；端口冲突时换一个 `--port`；`--host 0.0.0.0` 可让局域网访问。
 
 ## 数据库配置
 
@@ -61,6 +83,8 @@ node --check static\testcenter.js
 python scripts\smoke_api.py
 ```
 
+Linux / macOS 把 `.venv\Scripts\python.exe` 换成 `.venv/bin/python`、路径分隔符换成 `/` 即可（CI 的 Ubuntu 配置见 `.github/workflows/ci.yml`）。
+
 `tests` 覆盖解析、引擎可复现性、数据库状态机、取消保护、HTTP 接口、静态 ETag 和历史持久化；`check_ui.py` 检查 JS 引用的 DOM id 是否都存在；`smoke_api.py` 做一轮接口冒烟。
 
 ## 目录
@@ -85,4 +109,5 @@ tests/              单元与接口测试
 - OR-Tools CP-SAT 需要额外安装 `ortools`；未安装时该选项自动禁用，其余 15 个算法只用标准库。
 - 工期下界只是参考；只有 CP-SAT 返回 `optimal` 才代表已证明最优。
 - 服务默认只监听 `127.0.0.1`；日志写入 `rcpsp-web.log`（自动轮转，已 gitignore）。
+- 完整 PSPLIB 数据集不在仓库里：Windows 会自动探测本机目录，Linux / macOS 请把数据集根目录通过 `RCPSP_PSPLIB` 传进去，再到「实例库」点「重新扫描目录并入库」。
 - 更细的使用说明见 [使用说明.md](使用说明.md)，变更记录见 [验证记录.md](验证记录.md)。

@@ -49,3 +49,12 @@ OR-Tools 是唯一需要第三方包的算法，跑在项目自带的 .venv 虚�
 .venv\Scripts\python.exe -m rcpsp.server --open
 
 本文件夹可独立保存；运行不依赖原 Codex 工作目录。
+
+六、Linux / macOS
+首次：chmod +x install.sh start.sh && ./install.sh
+启动：./start.sh（无图形界面时不会自动开浏览器，也可 NO_OPEN=1 ./start.sh）
+换端口：RCPSP_PORT=9000 ./start.sh
+允许局域网访问：RCPSP_HOST=0.0.0.0 ./start.sh（默认只监听 127.0.0.1）
+PSPLIB 数据集根目录不在仓库里，用 RCPSP_PSPLIB=/path/to/psplib ./start.sh 指定，
+然后在「实例库」点「重新扫描目录并入库」。
+Python 包、算法引擎和前端两端共用，代码本身不依赖 Windows。

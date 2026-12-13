@@ -20,8 +20,8 @@ from rcpsp.catalog import catalog, validate_request
 try:
     from rcpsp.db import repo
 except ImportError:      # 没装 SQLAlchemy 时给出可执行的修复指引，而不是抛栈
-    sys.stderr.write('缺少依赖 SQLAlchemy。请先双击「安装依赖.cmd」，或运行：\n'
-                     '  .venv\\Scripts\\python.exe -m pip install -r requirements.txt\n')
+    sys.stderr.write('缺少依赖 SQLAlchemy。请先运行安装脚本（Windows: 安装依赖.cmd，Linux/macOS: ./install.sh），或：\n'
+                     f'  {sys.executable} -m pip install -r requirements.txt\n')
     raise SystemExit(1)
 from rcpsp.domain import generate, integer, parse_any, validate_result
 from rcpsp import instances as dataset
@@ -399,6 +399,8 @@ def main():
     global RUNNER
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--host', default='127.0.0.1',
+                        help='监听地址（默认仅本机；0.0.0.0 可供局域网访问）')
     parser.add_argument('--open', action='store_true')
     parser.add_argument('--workers', type=int, default=4, help='同时求解的任务数')
     parser.add_argument('--db', default=None, help='SQLite 文件路径（可选）')
@@ -418,9 +420,10 @@ def main():
     repo.reset_orphans()
     RUNNER = Runner(args.workers)
     RUNNER.start()
-    server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
-    url = f'http://127.0.0.1:{args.port}'
-    LOG.info('start port=%s workers=%s db=%s', args.port, args.workers, repo.db_url())
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    display = '127.0.0.1' if args.host in ('0.0.0.0', '::') else args.host
+    url = f'http://{display}:{args.port}'
+    LOG.info('start host=%s port=%s workers=%s db=%s', args.host, args.port, args.workers, repo.db_url())
     print(f'RCPSP Web: {url}', flush=True)
     print(f'Engine: pure Python · workers={args.workers} · db={repo.db_url()}', flush=True)
     if args.open:
