@@ -1,0 +1,63 @@
+RCPSP Web — Windows 快速开始
+
+一、位置
+本文件在项目的 windows\ 文件夹里，项目根目录是它的上一级（例如 F:\RCPSP-Web）。
+三个 .cmd 脚本都会自动切换到项目根目录再执行，双击即可，不需要手动 cd。
+
+二、启动
+1. 首次使用双击“安装依赖.cmd”：自动创建 .venv 并安装 SQLAlchemy / PyMySQL / OR-Tools。
+   跳过这步也能用，只是网页里的 OR-Tools 选项会禁用，其余 15 个算法不依赖第三方包。
+2. 双击“设置登录密码.cmd”，按提示设置唯一账号和密码（密码只保存 scrypt 哈希到
+   rcpsp\auth.local.json，不会提交）。没有这个文件时服务会拒绝启动。
+3. 双击“启动Web.cmd”。
+4. 浏览器访问 http://127.0.0.1:8765，用第 2 步的账号登录。
+   登录状态保持 12 小时；关闭命令窗口或按 Ctrl+C 停止服务。
+5. 端口被占用时，先检查是不是已经有一个服务窗口在跑。
+
+三、目录与文件
+windows\            本文件夹：Windows 一键脚本
+  安装依赖.cmd        首次：建 .venv + 装 requirements.txt
+  设置登录密码.cmd    首次：设置账号密码（scrypt 哈希）
+  启动Web.cmd        启动入口（优先使用 .venv 里的 Python）
+  快速开始.txt        本说明
+..\rcpsp\           Python 包：server / runner / domain / catalog / instances / solver
+..\rcpsp\engine\    纯 Python 算法引擎
+..\rcpsp\db\        SQLAlchemy 模型、仓储、建库 SQL、本地连接配置
+..\static\          网页、样式和图表
+..\examples\        原工程数据示例与 PSPLIB 样例
+..\tests\           自动化测试
+..\scripts\         接口冒烟、UI 静态检查、部署脚本
+..\deploy\          systemd + Caddy 部署模板
+..\docs\使用说明.md  完整使用与算法说明
+..\docs\验证记录.md  已测试内容和当前限制
+..\README.md        项目总览与跨平台启动方式
+
+四、当前状态
+算法引擎已全部改为纯 Python 实现，无需安装 Qt、Visual Studio、CMake 或编译任何东西。
+全部 16 个算法可用：串行/并行调度、GA-List、GA-Rk、GA-Adapt、GA-List-FBI、演示 GA，
+DBGA、HGA、AIA、GANS、ASCE、GA-FBI、COAs、Ours，以及 OR-Tools · CP-SAT 精确求解。
+OR-Tools 是唯一需要第三方包的算法，跑在项目自带的 .venv 里，启动Web.cmd 会自动使用它。
+支持载入 PSPLIB 标准 .sm 基准实例（j30/j60/j90/j120），自动对照论文已知最优解。
+「浏览 PSPLIB 测试集」可按编号挑选实例载入；勾选多个实例 + 多个算法即可批量跑批。
+侧边栏「测试中心」支持实例 × 算法 × 种子的批量实验、进度与取消、汇总、CSV 导出和实例库管理。
+
+五、运行环境
+需要 Python 3.10 或更高版本。
+依赖：SQLAlchemy + PyMySQL（必需）+ ortools（仅 OR-Tools 算法）。
+数据库默认写 MySQL，连接信息在 rcpsp\db\config.local.json（从 config.example.json 复制，
+已被 gitignore）；也可以用环境变量 RCPSP_DB_URL 覆盖，或改用 SQLite。
+首次建库执行 rcpsp\db\create_mysql.sql，然后运行：
+  .venv\Scripts\python.exe -m rcpsp.db.migrate
+想用 SQLite 直接启动（在项目根目录执行）：
+  .venv\Scripts\python.exe -m rcpsp.server --db rcpsp\db\local.db
+如果双击启动失败，在项目根目录的终端里运行：
+  .venv\Scripts\python.exe -m rcpsp.server --open
+
+六、Linux / macOS
+在项目根目录执行：
+  chmod +x install.sh start.sh
+  ./install.sh
+  .venv/bin/python -m rcpsp.auth set-password
+  ./start.sh
+服务器部署（systemd + Caddy HTTPS）见 ..\deploy\README.md。
+PSPLIB 数据集根目录不在仓库里，用 RCPSP_PSPLIB=/path/to/psplib 指定后在「实例库」重新扫描。

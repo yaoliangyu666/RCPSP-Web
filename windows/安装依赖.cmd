@@ -3,7 +3,7 @@ rem NOTE: keep this file ASCII-only. cmd.exe mis-parses batch files that contain
 rem UTF-8 Chinese text (multibyte bytes can swallow the next ASCII character, so
 rem quotes and parentheses break). The launcher script in this folder is ASCII for
 rem the same reason.
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 echo ============================================================
 echo  RCPSP Web - dependency installer

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RCPSP Web — Linux / macOS 启动入口（等价于 Windows 的「启动Web.cmd」）
+# RCPSP Web — Linux / macOS 启动入口（等价于 Windows 的 windows/启动Web.cmd）
 # 用法：
 #   ./start.sh                      默认 http://127.0.0.1:8765
 #   RCPSP_PORT=9000 ./start.sh      换端口
@@ -13,7 +13,7 @@ cd "$(dirname "$0")"
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
-    echo "检测到 Windows 环境：请使用「启动Web.cmd」。" >&2
+    echo "检测到 Windows 环境：请使用 windows/启动Web.cmd。" >&2
     exit 1
     ;;
 esac

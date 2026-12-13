@@ -186,7 +186,7 @@ class ImportTests(unittest.TestCase):
                 importlib.import_module(info.name)
 
 
-@unittest.skipIf(repo is None, 'SQLAlchemy 未安装（运行 安装依赖.cmd）')
+@unittest.skipIf(repo is None, 'SQLAlchemy 未安装（运行 windows/安装依赖.cmd）')
 class DbTests(unittest.TestCase):
     """持久化层：实验/任务状态机、调度还原、实例登记与自然排序、进程属主隔离。"""
 
@@ -366,7 +366,7 @@ class OrToolsTests(unittest.TestCase):
 
     def test_small_instances_feasible(self):
         if not self.registered:
-            self.skipTest('ortools 未安装（双击「安装依赖.cmd」）')
+            self.skipTest('ortools 未安装（双击 windows/安装依赖.cmd）')
         import random
         from rcpsp.engine.algorithms import ortools_solve
         for seed in range(2):
@@ -381,7 +381,7 @@ class OrToolsTests(unittest.TestCase):
 
     def test_original_instance_optimal(self):
         if not self.registered:
-            self.skipTest('ortools 未安装（双击「安装依赖.cmd」）')
+            self.skipTest('ortools 未安装（双击 windows/安装依赖.cmd）')
         import random
         from rcpsp.engine.algorithms import ortools_solve
         p = parse_text((ROOT/'examples/original.txt').read_text(encoding='utf-8-sig'))
@@ -649,7 +649,7 @@ class ApiTests(unittest.TestCase):
     def test_ortools_via_api(self):
         """HTTP 端到端跑一次 CP-SAT：进程隔离 + 结果复核 + 参数映射都要正常。"""
         if 'ortools' not in ALGORITHMS:
-            self.skipTest('ortools 未安装（双击「安装依赖.cmd」）')
+            self.skipTest('ortools 未安装（双击 windows/安装依赖.cmd）')
         job_id = self.request('/api/jobs', dict(text=generate(12, 2, 42), algorithm='ortools',
                                                 parameters=dict(time=1), seed=42))['id']
         job = self.wait_job(job_id)

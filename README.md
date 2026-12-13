@@ -16,10 +16,12 @@
 ### Windows
 
 ```bat
-安装依赖.cmd
-设置登录密码.cmd
-启动Web.cmd
+windows\安装依赖.cmd
+windows\设置登录密码.cmd
+windows\启动Web.cmd
 ```
+
+也可以直接打开 `windows\` 文件夹双击对应脚本；更细的 Windows 说明见 [windows/快速开始.txt](windows/快速开始.txt)。
 
 ### Linux / macOS
 
@@ -54,7 +56,7 @@ chmod +x install.sh start.sh      # 仅首次；仓库已记录可执行位时�
 
 工作台是单用户模式：除登录页和 `/api/health` 外，所有页面与接口都要求登录。
 
-- **设置/重置密码**：`设置登录密码.cmd`（Windows）或 `.venv/bin/python -m rcpsp.auth set-password`（Linux / macOS）。密码用 scrypt 加盐哈希，只把哈希写进 `rcpsp/auth.local.json`（已 gitignore，POSIX 下权限 0600），仓库和日志里都没有明文。
+- **设置/重置密码**：`windows\设置登录密码.cmd`（Windows）或 `.venv/bin/python -m rcpsp.auth set-password`（Linux / macOS）。密码用 scrypt 加盐哈希，只把哈希写进 `rcpsp/auth.local.json`（已 gitignore，POSIX 下权限 0600），仓库和日志里都没有明文。
 - **没有配置文件会拒绝启动**，避免误开一个无密码的实例；改完密码需要重启服务生效。
 - **会话**：随机 256 位令牌，Cookie 为 `HttpOnly` + `SameSite=Strict`，12 小时后过期；服务重启后需要重新登录。HTTPS 反向代理下设置 `RCPSP_COOKIE_SECURE=1` 让 Cookie 带 `Secure`。
 - **防暴力尝试**：同一 IP 10 分钟内失败 5 次、或整个服务失败 30 次后临时锁定；失败响应额外延迟 0.5 秒，错误信息不区分账号还是密码错误。
@@ -123,6 +125,9 @@ Linux / macOS 把 `.venv\Scripts\python.exe` 换成 `.venv/bin/python`、路径�
 ## 目录
 
 ```text
+windows/            Windows 一键脚本与快速开始
+docs/               使用说明与验证记录
+deploy/             systemd + Caddy 部署模板
 rcpsp/
   server.py         HTTP 服务与路由
   runner.py         任务领取、子进程求解、进度监听
@@ -143,4 +148,4 @@ tests/              单元与接口测试
 - 工期下界只是参考；只有 CP-SAT 返回 `optimal` 才代表已证明最优。
 - 服务默认只监听 `127.0.0.1`；日志写入 `logs/rcpsp-web.log`（自动轮转，目录已 gitignore）。
 - 完整 PSPLIB 数据集不在仓库里：Windows 会自动探测本机目录，Linux / macOS 请把数据集根目录通过 `RCPSP_PSPLIB` 传进去，再到「实例库」点「重新扫描目录并入库」。
-- 更细的使用说明见 [使用说明.md](使用说明.md)，变更记录见 [验证记录.md](验证记录.md)。
+- 更细的使用说明见 [docs/使用说明.md](docs/使用说明.md)，变更记录见 [docs/验证记录.md](docs/验证记录.md)。

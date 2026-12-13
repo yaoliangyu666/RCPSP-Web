@@ -8,7 +8,7 @@ PyMySQL[rsa]>=1.1
 # 未安装时网页会自动禁用该选项（见 rcpsp/engine/algorithms.py 的导入检测）。
 ortools>=9.15,<10   # 已验证版本：9.15.6755（Python 3.12.1 / win_amd64）
 
-# 安装：双击「安装依赖.cmd」，或
+# 安装：双击「windows\安装依赖.cmd」，或
 #   .venv\Scripts\python.exe -m pip install -r requirements.txt
 # 直连 pypi.org 在本机经常超时，.venv\pip.ini 已把默认源指向清华镜像。
 #

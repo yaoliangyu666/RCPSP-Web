@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RCPSP Web — Linux / macOS 依赖安装（等价于 Windows 的「安装依赖.cmd」）
+# RCPSP Web — Linux / macOS 依赖安装（等价于 Windows 的 windows/安装依赖.cmd）
 # 用法：./install.sh      （没有执行权限时：bash install.sh）
 set -euo pipefail
 
@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
-    echo "检测到 Windows 环境：请使用「安装依赖.cmd」和「启动Web.cmd」。" >&2
+    echo "检测到 Windows 环境：请使用 windows/安装依赖.cmd 和 windows/启动Web.cmd。" >&2
     exit 1
     ;;
 esac

@@ -24,7 +24,7 @@ from rcpsp.logsetup import setup_logging
 try:
     from rcpsp.db import repo
 except ImportError:      # 没装 SQLAlchemy 时给出可执行的修复指引，而不是抛栈
-    sys.stderr.write('缺少依赖 SQLAlchemy。请先运行安装脚本（Windows: 安装依赖.cmd，Linux/macOS: ./install.sh），或：\n'
+    sys.stderr.write('缺少依赖 SQLAlchemy。请先运行安装脚本（Windows: windows/安装依赖.cmd，Linux/macOS: ./install.sh），或：\n'
                      f'  {sys.executable} -m pip install -r requirements.txt\n')
     raise SystemExit(1)
 from rcpsp.domain import generate, integer, parse_any, validate_result
