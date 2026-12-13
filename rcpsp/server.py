@@ -9,17 +9,18 @@ import html
 import json
 import logging
 import os
+import secrets
 import sys
 import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from rcpsp import auth
 from rcpsp.catalog import catalog, validate_request
+from rcpsp.logsetup import setup_logging
 try:
     from rcpsp.db import repo
 except ImportError:      # 没装 SQLAlchemy 时给出可执行的修复指引，而不是抛栈
@@ -36,21 +37,7 @@ AUTH: auth.AuthManager | None = None
 LOCK = threading.RLock()
 STATUS_TEXT = {'optimal': '已证明最优', 'feasible': '可行解', 'heuristic': '启发式'}
 LOG = logging.getLogger('rcpsp')
-
-
-def setup_logging():
-    """File logging with rotation; falls back to stderr when the directory is read-only."""
-    if LOG.handlers:
-        return
-    LOG.setLevel(logging.INFO)
-    formatter = logging.Formatter('%(asctime)s %(levelname)s [%(threadName)s] %(message)s')
-    try:
-        handler = RotatingFileHandler(Path(__file__).resolve().parents[1] / 'rcpsp-web.log',
-                                      maxBytes=2_000_000, backupCount=3, encoding='utf-8')
-    except OSError:
-        handler = logging.StreamHandler()
-    handler.setFormatter(formatter)
-    LOG.addHandler(handler)
+REQLOG = logging.getLogger('rcpsp.request')
 
 
 def qint(query, key, default, low, high):
@@ -169,6 +156,32 @@ def history_entry(run: dict, task: dict | None = None):
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
+
+    # ── 请求日志：每个响应带 X-Request-ID，日志里用 req=... 对应 ──
+    def send_response(self, code, message=None):
+        self._status = code
+        super().send_response(code, message)
+        self.send_header('X-Request-ID', getattr(self, 'request_id', ''))
+
+    def handle_one_request(self):
+        self.request_id = secrets.token_hex(4)
+        self._status = 0
+        started = time.perf_counter()
+        try:
+            super().handle_one_request()
+        finally:
+            try:
+                if getattr(self, 'command', '') and getattr(self, 'path', ''):
+                    elapsed = (time.perf_counter() - started) * 1000
+                    status = getattr(self, '_status', 0) or 500
+                    line = (f'{self.command} {self.path[:300]} {status} {elapsed:.0f}ms '
+                            f'ip={self.client_ip()} user={self.current_user() or "-"} req={self.request_id}')
+                    if status >= 400 or elapsed >= 2000:
+                        REQLOG.warning(line)
+                    else:
+                        REQLOG.debug(line)
+            except Exception:
+                pass
 
     # ── 登录 / 会话 ────────────────────────────────────────────────
     def cookie_token(self) -> str:

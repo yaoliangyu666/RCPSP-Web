@@ -8,6 +8,7 @@ Type=simple
 User=__USER__
 WorkingDirectory=__PROJECT_DIR__
 EnvironmentFile=__ENV_FILE__
+Environment=RCPSP_LOG_STDERR=1
 ExecStart=__PROJECT_DIR__/start.sh
 Restart=on-failure
 RestartSec=3

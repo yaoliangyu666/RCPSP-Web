@@ -1,5 +1,6 @@
 import json
 import http.cookiejar
+import logging
 import os
 from pathlib import Path
 import socket
@@ -11,10 +12,11 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from rcpsp import auth
+from rcpsp import auth, logsetup
 from rcpsp.catalog import validate_request
 from rcpsp.engine.algorithms import ALGORITHMS, ga_list as python_ga_list
 from rcpsp.domain import format_text, generate, parse_any, parse_text, validate_result
@@ -389,6 +391,45 @@ class OrToolsTests(unittest.TestCase):
         self.assertLessEqual(result['makespan'], 200)
 
 
+class LogSetupTests(unittest.TestCase):
+    def test_default_log_location(self):
+        self.assertEqual(logsetup.DEFAULT_LOG, ROOT / 'logs' / 'rcpsp-web.log')
+
+    def test_log_file_level_and_format(self):
+        logger = logging.getLogger('rcpsp')
+        saved = logger.handlers[:]
+        saved_level = logger.level
+        for handler in saved:
+            logger.removeHandler(handler)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                try:
+                    path = Path(tmp) / 'nested' / 'rcpsp.log'
+                    with mock.patch.dict(os.environ, {'RCPSP_LOG_FILE': str(path), 'RCPSP_LOG_LEVEL': 'DEBUG'}):
+                        logsetup.setup_logging()
+                        logging.getLogger('rcpsp.test').info('hello-log')
+                        logging.getLogger('rcpsp.test').debug('hello-debug')
+                        for handler in logger.handlers:
+                            handler.flush()
+                    text = path.read_text(encoding='utf-8')
+                    self.assertIn('hello-log', text)
+                    self.assertIn('hello-debug', text)
+                    self.assertIn('INFO', text)
+                    self.assertIn('DEBUG', text)
+                    self.assertIn('rcpsp.test', text)
+                finally:
+                    for handler in logger.handlers:
+                        handler.close()
+                    logger.handlers.clear()
+        finally:
+            for handler in logger.handlers:
+                handler.close()
+            logger.handlers.clear()
+            logger.setLevel(saved_level)
+            for handler in saved:
+                logger.addHandler(handler)
+
+
 class AuthTests(unittest.TestCase):
     """密码哈希、会话与限流的单元测试（不经过 HTTP）。"""
 
@@ -429,7 +470,8 @@ class AuthTests(unittest.TestCase):
 
     def test_server_refuses_without_auth_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = dict(os.environ, RCPSP_AUTH_FILE=str(Path(tmp) / 'missing.json'))
+            env = dict(os.environ, RCPSP_AUTH_FILE=str(Path(tmp) / 'missing.json'),
+                       RCPSP_LOG_FILE=str(Path(tmp) / 'x.log'))
             proc = subprocess.run([sys.executable, '-m', 'rcpsp.server', '--port', '0',
                                    '--db', str(Path(tmp) / 'x.db')],
                                   cwd=ROOT, env=env, capture_output=True, timeout=30)
@@ -447,8 +489,9 @@ class ApiTests(unittest.TestCase):
         # 用独立 db 文件，避免测试记录混进用户真实的 db/rcpsp.db
         cls.db = str(ROOT / 'rcpsp' / 'db' / 'test_api.db')
         cls.auth_file = ROOT / 'rcpsp' / 'db' / 'test_auth.json'
+        cls.log_file = Path(tempfile.gettempdir()) / f'rcpsp-test-{os.getpid()}-{port}.log'
         auth.save_settings(cls.AUTH_USER, cls.AUTH_PASSWORD, cls.auth_file)
-        env = dict(os.environ, RCPSP_AUTH_FILE=str(cls.auth_file))
+        env = dict(os.environ, RCPSP_AUTH_FILE=str(cls.auth_file), RCPSP_LOG_FILE=str(cls.log_file))
         cls.server = subprocess.Popen([sys.executable, '-m', 'rcpsp.server', '--port', str(port), '--db', cls.db],
                                       cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.jar = http.cookiejar.CookieJar()
@@ -483,6 +526,12 @@ class ApiTests(unittest.TestCase):
                 except PermissionError:
                     time.sleep(0.1)
         cls.auth_file.unlink(missing_ok=True)
+        for _ in range(10):
+            try:
+                cls.log_file.unlink(missing_ok=True)
+                break
+            except PermissionError:
+                time.sleep(0.1)
 
     @classmethod
     def request(cls, path, body=None):
@@ -502,6 +551,13 @@ class ApiTests(unittest.TestCase):
     def create(self, algorithm='serial', iterations=3):
         params = {} if algorithm == 'serial' else dict(pop_size=6, iteration_num=iterations, mutation_pro=.05)
         return self.request('/api/jobs', dict(text=generate(12, 2, 42), algorithm=algorithm, parameters=params, seed=42))['id']
+
+    def test_request_id_header(self):
+        """每个响应都带 X-Request-ID，方便把浏览器请求和日志对应起来。"""
+        with self.opener.open(self.base + '/api/health', timeout=5) as response:
+            request_id = response.headers.get('X-Request-ID')
+            self.assertTrue(request_id)
+            self.assertEqual(len(request_id), 8)
 
     def test_auth_flow(self):
         """未登录被拦截、错误密码拒绝、正确密码进站、退出后会话失效。"""

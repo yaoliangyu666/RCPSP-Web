@@ -71,7 +71,21 @@ caddy validate --config /etc/caddy/Caddyfile
 systemctl reload caddy
 ```
 
-## 五、常见问题
+## 五、日志与排查
+
+日志统一放在 `logs/` 目录（启动时自动创建，部署脚本也会提前建好）：
+
+```bash
+tail -f logs/rcpsp-web.log      # 文件日志（5MB × 5 轮转）
+journalctl -u rcpsp -f         # systemd / journald
+journalctl -u rcpsp --since '10 min ago'
+```
+
+- 默认 INFO：启动、登录、任务开始/结束、4xx/5xx、慢于 2 秒的请求
+- 排查接口问题：在 `deploy/rcpsp.env` 加 `RCPSP_LOG_LEVEL=DEBUG`，重启服务后会记录每个请求
+- 每个响应带 `X-Request-ID`，日志里的 `req=...` 与浏览器 Network 面板一一对应
+
+## 六、常见问题
 
 - **端口被占用**：之前手动 `./start.sh` 的进程还在，先 `pkill -f 'rcpsp.server'` 再跑部署脚本。
 - **登录后又跳回登录页**：纯 HTTP 访问时 `RCPSP_COOKIE_SECURE` 必须是 `0`；挂了 HTTPS 再改回 `1`（脚本会自动处理）。

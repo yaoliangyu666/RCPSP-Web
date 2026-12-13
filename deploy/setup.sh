@@ -58,6 +58,17 @@ fi
 DISPLAY_HOST="$HOST"
 [ "$HOST" = "0.0.0.0" ] && DISPLAY_HOST=127.0.0.1
 
+LOG_FILE=$(read_env RCPSP_LOG_FILE "")
+case "$LOG_FILE" in
+  "") LOG_DIR="$PROJECT_DIR/logs" ;;
+  /*) LOG_DIR=$(dirname "$LOG_FILE") ;;
+  *) LOG_DIR="$PROJECT_DIR/$(dirname "$LOG_FILE")" ;;
+esac
+mkdir -p "$LOG_DIR"
+if [ "$SERVICE_USER" != "root" ]; then
+  chown -R "$SERVICE_USER" "$LOG_DIR" 2>/dev/null || true
+fi
+
 AUTH_FILE=$(read_env RCPSP_AUTH_FILE "$PROJECT_DIR/rcpsp/auth.local.json")
 case "$AUTH_FILE" in
   /*) ;;

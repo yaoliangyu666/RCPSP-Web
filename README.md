@@ -61,6 +61,14 @@ chmod +x install.sh start.sh      # 仅首次；仓库已记录可执行位时�
 - **CSRF**：写操作校验 `Origin` 与 `Host` 同源，配合 `SameSite=Strict`；登录后的跳转目标只接受站内路径。
 - 对外暴露时建议放在 HTTPS 反向代理或 SSH 隧道后面；服务默认只监听 `127.0.0.1`。
 
+## 日志与排查
+
+- **文件日志**：`logs/rcpsp-web.log`（目录不存在时自动创建，5 MB × 5 轮转，目录已 gitignore），默认 INFO
+- **systemd**：同时输出到 journald，`journalctl -u rcpsp -f`
+- **请求日志**：4xx/5xx 和超过 2 秒的请求记录为 WARNING；设 `RCPSP_LOG_LEVEL=DEBUG` 记录每个请求
+- **请求 ID**：每个响应带 `X-Request-ID`，日志里的 `req=...` 可与浏览器 Network 面板对应
+- `RCPSP_LOG_FILE` 指定日志路径，`RCPSP_LOG_STDERR=1` 强制输出到终端
+
 ## 服务器部署（systemd + Caddy）
 
 仓库带了一套 `deploy/` 模板：应用只监听 `127.0.0.1`，systemd 常驻，Caddy 自动 HTTPS。日常只需要改 `deploy/rcpsp.env`（端口、SQLite/MySQL、Cookie/代理开关），然后重跑部署脚本。
@@ -133,6 +141,6 @@ tests/              单元与接口测试
 
 - OR-Tools CP-SAT 需要额外安装 `ortools`；未安装时该选项自动禁用，其余 15 个算法只用标准库。
 - 工期下界只是参考；只有 CP-SAT 返回 `optimal` 才代表已证明最优。
-- 服务默认只监听 `127.0.0.1`；日志写入 `rcpsp-web.log`（自动轮转，已 gitignore）。
+- 服务默认只监听 `127.0.0.1`；日志写入 `logs/rcpsp-web.log`（自动轮转，目录已 gitignore）。
 - 完整 PSPLIB 数据集不在仓库里：Windows 会自动探测本机目录，Linux / macOS 请把数据集根目录通过 `RCPSP_PSPLIB` 传进去，再到「实例库」点「重新扫描目录并入库」。
 - 更细的使用说明见 [使用说明.md](使用说明.md)，变更记录见 [验证记录.md](验证记录.md)。
