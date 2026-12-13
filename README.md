@@ -139,6 +139,7 @@ rcpsp/
   db/               模型、仓储、迁移、建库脚本
 static/             前端（原生 HTML/CSS/JS）
 scripts/            接口冒烟与 UI 静态检查
+examples/           原工程数据 + 完整 PSPLIB 实例与已知最优表
 tests/              单元与接口测试
 ```
 
@@ -147,5 +148,5 @@ tests/              单元与接口测试
 - OR-Tools CP-SAT 需要额外安装 `ortools`；未安装时该选项自动禁用，其余 15 个算法只用标准库。
 - 工期下界只是参考；只有 CP-SAT 返回 `optimal` 才代表已证明最优。
 - 服务默认只监听 `127.0.0.1`；日志写入 `logs/rcpsp-web.log`（自动轮转，目录已 gitignore）。
-- 完整 PSPLIB 数据集不在仓库里：Windows 会自动探测本机目录，Linux / macOS 请把数据集根目录通过 `RCPSP_PSPLIB` 传进去，再到「实例库」点「重新扫描目录并入库」。
+- 完整 PSPLIB 数据集（2040 个基准实例）随仓库放在 `examples/psplib/`；要换成外部数据集，用 `RCPSP_PSPLIB` 指向包含 `30task/` 等目录的根路径，再到「实例库」点「重新扫描目录并入库」。
 - 更细的使用说明见 [docs/使用说明.md](docs/使用说明.md)，变更记录见 [docs/验证记录.md](docs/验证记录.md)。

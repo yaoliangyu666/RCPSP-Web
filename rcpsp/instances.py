@@ -1,8 +1,8 @@
 """PSPLIB dataset discovery: list standard benchmark instances without touching the disk twice.
 
-The full sets (j30/j60/j90/j120, 2044 .sm files) live outside the project on this machine;
-the project only ships a couple of samples plus the published-best tables. This module
-locates whichever roots exist, indexes them lazily in memory, and safely reads one file.
+The standard sets (j30/j60/j90/j120, 2040 .sm files) ship under examples/psplib;
+RCPSP_PSPLIB can point at a different root. This module locates whichever roots
+exist, indexes them lazily in memory, and safely reads one file.
 """
 import os
 import re
@@ -11,7 +11,7 @@ from pathlib import Path
 from rcpsp.domain import psplib_known_best
 
 ROOT = Path(__file__).resolve().parents[1]
-# 每个数据集根目录下按 <size>task 存放实例；examples/psplib 只放了少量样例。
+# 每个数据集根目录下按 <size>task 存放实例；仓库自带完整 PSPLIB，环境变量可覆盖。
 SET_DIRS = {'j30': '30task', 'j60': '60task', 'j90': '90task', 'j120': '120task'}
 MAX_CELLS = 600
 SAFE_NAME = re.compile(r'^[A-Za-z0-9_\-]{1,60}\.sm$')
@@ -22,7 +22,7 @@ _ORDER = re.compile(r'^j(30|60|90|120)(\d{1,2})_(\d{1,2})\.sm$')
 
 def candidate_roots():
     """Dataset roots to scan, most authoritative first (env RCPSP_PSPLIB wins)."""
-    raw = [os.environ.get('RCPSP_PSPLIB', ''), r'F:\六月雨\rcpsp', str(ROOT / 'examples' / 'psplib')]
+    raw = [os.environ.get('RCPSP_PSPLIB', ''), str(ROOT / 'examples' / 'psplib')]
     return [Path(p) for p in raw if p and Path(p).is_dir()]
 
 

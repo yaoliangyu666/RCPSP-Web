@@ -24,7 +24,7 @@ windows\            本文件夹：Windows 一键脚本
 ..\rcpsp\engine\    纯 Python 算法引擎
 ..\rcpsp\db\        SQLAlchemy 模型、仓储、建库 SQL、本地连接配置
 ..\static\          网页、样式和图表
-..\examples\        原工程数据示例与 PSPLIB 样例
+..\examples\        原工程数据示例 + 完整 PSPLIB（2040 个实例）与已知最优表
 ..\tests\           自动化测试
 ..\scripts\         接口冒烟、UI 静态检查、部署脚本
 ..\deploy\          systemd + Caddy 部署模板
@@ -60,4 +60,5 @@ OR-Tools 是唯一需要第三方包的算法，跑在项目自带的 .venv 里�
   .venv/bin/python -m rcpsp.auth set-password
   ./start.sh
 服务器部署（systemd + Caddy HTTPS）见 ..\deploy\README.md。
-PSPLIB 数据集根目录不在仓库里，用 RCPSP_PSPLIB=/path/to/psplib 指定后在「实例库」重新扫描。
+仓库已带完整 PSPLIB（examples\psplib，2044 个实例），一般不用额外配置；
+如需换成外部数据集，用 RCPSP_PSPLIB 指向包含 30task 等目录的根路径，然后在「实例库」重新扫描。
