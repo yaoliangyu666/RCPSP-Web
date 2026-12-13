@@ -1,0 +1,13 @@
+__DOMAIN__ {
+	encode zstd gzip
+	reverse_proxy __UPSTREAM__ {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

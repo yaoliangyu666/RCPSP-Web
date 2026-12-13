@@ -4,8 +4,9 @@
 #   ./start.sh                      默认 http://127.0.0.1:8765
 #   RCPSP_PORT=9000 ./start.sh      换端口
 #   RCPSP_HOST=0.0.0.0 ./start.sh   允许局域网访问（注意防火墙）
+#   RCPSP_DB=rcpsp/db/local.db      默认 SQLite 文件（也可用 RCPSP_DB_URL 指向 MySQL）
 #   NO_OPEN=1 ./start.sh            无图形界面（SSH / 服务器）时不尝试开浏览器
-# 其余参数原样传给服务，例如：./start.sh --db rcpsp/db/local.db
+# 其余参数原样传给服务，例如：./start.sh --port 9000
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -35,6 +36,10 @@ if [ -n "${RCPSP_PORT:-}" ]; then
 fi
 if [ -n "${RCPSP_HOST:-}" ]; then
   ARGS+=(--host "$RCPSP_HOST")
+fi
+# 没有显式设置 MySQL 连接串时，允许用 RCPSP_DB 指定 SQLite 文件
+if [ -z "${RCPSP_DB_URL:-}" ] && [ -n "${RCPSP_DB:-}" ]; then
+  ARGS+=(--db "$RCPSP_DB")
 fi
 
 # 只有本地桌面环境才自动打开浏览器；SSH / 纯命令行下静默跳过

@@ -61,6 +61,18 @@ chmod +x install.sh start.sh      # 仅首次；仓库已记录可执行位时�
 - **CSRF**：写操作校验 `Origin` 与 `Host` 同源，配合 `SameSite=Strict`；登录后的跳转目标只接受站内路径。
 - 对外暴露时建议放在 HTTPS 反向代理或 SSH 隧道后面；服务默认只监听 `127.0.0.1`。
 
+## 服务器部署（systemd + Caddy）
+
+仓库带了一套 `deploy/` 模板：应用只监听 `127.0.0.1`，systemd 常驻，Caddy 自动 HTTPS。日常只需要改 `deploy/rcpsp.env`（端口、SQLite/MySQL、Cookie/代理开关），然后重跑部署脚本。
+
+```bash
+.venv/bin/python -m rcpsp.auth set-password
+sudo ./deploy/setup.sh                  # 仅本机 127.0.0.1:8765
+sudo ./deploy/setup.sh 你的域名          # 同时配置 Caddy 自动 HTTPS
+```
+
+细节、前置条件和排错见 [deploy/README.md](deploy/README.md)。
+
 ## 数据库配置
 
 复制 `rcpsp/db/config.example.json` 为 `rcpsp/db/config.local.json`，填写连接信息：
